@@ -8,7 +8,7 @@ const sb = DEMO ? null : window.supabase.createClient(CFG.supabaseUrl, CFG.supab
 
 const app = document.querySelector('#app');
 const dlg = document.querySelector('#dlg');
-const S = { eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
+const S = { eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', buscaPed: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
 
 const PESSOAS = { 'raizdaserra.ec@gmail.com': 'Carmona', 'carmonalarc@gmail.com': 'Luis Alberto', 'raquel.morais.carmona@gmail.com': 'Raquel', 'luis.carmona@suhaiseguradora.com': 'Luis Antônio' };
 const nomeDe = email => PESSOAS[String(email || '').toLowerCase()] || String(email || '').split('@')[0] || '';
@@ -230,6 +230,7 @@ function telaInicio() {
   tela('Raiz da Serra', `
     <img class="logo" src="icons/logo.png" alt="Raiz da Serra, Empório Caipira">
     <p class="lema">De Gonçalves, para você</p>
+    <button class="btn s grande" data-ir="#/buscar">Buscar cliente<small>Ache todos os pedidos de uma pessoa</small></button>
     <button class="btn p grande" data-ir="#/pedidos">Pedidos<small>${acao ? acao + ' para cuidar' : 'Tudo em dia'}</small></button>
     <button class="btn v grande" data-ir="#/fotos">Fotos e vídeos<small>${S.midias.length} guardados</small></button>
     <button class="btn s grande" data-ir="#/controle">Controle da loja<small>Produtos, preços, margem e vendas</small></button>
@@ -267,12 +268,42 @@ function telaPedidos() {
   tela('Pedidos', `
     <button class="btn v" data-ir="#/novo">+ Novo pedido</button>
     <button class="btn s" data-ir="#/separar">Lista para separar</button>
+    <button class="btn s" data-ir="#/buscar">Buscar cliente pelo nome</button>
     ${g('Novos', ['novo'], 'Nenhum pedido novo.')}
     ${g('Aguardando pagamento', ['pagamento'], 'Ninguém devendo.')}
     ${g('Pagos, falta entregar', ['pago'], 'Nada aqui.')}
     ${g('Para entregar o restante', ['entrega'], 'Nada aqui.')}
     <h2 class="grupo">Entregues e cancelados (${fim.length})</h2>
     ${S.verEntregues ? fim.map(cardPedido).join('') || '<p class="vazio">Nada aqui.</p>' : `<button class="btn s" data-act="verEntregues">Mostrar entregues e cancelados</button>`}`, '#/');
+}
+
+/* ---------- busca central de pedidos pelo nome ---------- */
+const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const GRUPOS_BUSCA = [
+  ['Para pagar', ['novo', 'pagamento']],
+  ['Para entregar', ['pago', 'entrega']],
+  ['Entregues', ['finalizado']],
+  ['Cancelados', ['cancelado']]
+];
+function pintarBusca() {
+  const caixa = document.querySelector('#resBusca'); if (!caixa) return;
+  const q = semAcento(S.buscaPed);
+  if (q.length < 2) { caixa.innerHTML = '<p class="vazio">Digite pelo menos duas letras do nome. A busca olha todos os pedidos: para pagar, para entregar, entregues e cancelados.</p>'; return; }
+  const achados = S.pedidos.filter(o => semAcento(o.cliente).includes(q) || String(o.numero) === q);
+  if (!achados.length) { caixa.innerHTML = '<p class="vazio">Nenhum pedido com esse nome.</p>'; return; }
+  const aPagar = achados.filter(o => ['novo', 'pagamento'].includes(o.status)).reduce((s, o) => s + o.total, 0);
+  caixa.innerHTML = `<div class="aviso"><ul><li>${achados.length} ${achados.length === 1 ? 'pedido encontrado' : 'pedidos encontrados'}</li>${aPagar ? `<li>Falta receber ${brl(aPagar)}</li>` : ''}</ul></div>` +
+    GRUPOS_BUSCA.map(([titulo, etapas]) => {
+      const l = achados.filter(o => etapas.includes(o.status)).sort((a, b) => b.numero - a.numero);
+      return l.length ? `<h2 class="grupo">${titulo} (${l.length})</h2>` + l.map(cardPedido).join('') : '';
+    }).join('');
+}
+function telaBuscar() {
+  tela('Buscar cliente', `<label class="campo">Nome do cliente<input type="search" id="buscaPed" value="${esc(S.buscaPed)}" autocomplete="off" enterkeyhint="search"></label>
+    <div id="resBusca"></div>`, '#/');
+  const i = document.querySelector('#buscaPed');
+  i.oninput = e => { S.buscaPed = e.target.value; pintarBusca(); };
+  pintarBusca(); if (!S.buscaPed) i.focus();
 }
 
 function telaPedido(id) {
@@ -731,6 +762,7 @@ function rota() {
   let m;
   if ((m = h.match(/^#\/pedido\/(.+)/))) return telaPedido(decodeURIComponent(m[1]));
   if (h === '#/pedidos') return telaPedidos();
+  if (h === '#/buscar') return telaBuscar();
   if (h === '#/novo') return telaNovo();
   if (h === '#/separar') return telaSeparar();
   if ((m = h.match(/^#\/fotos\/(.+)/))) return telaFotos(decodeURIComponent(m[1]));
