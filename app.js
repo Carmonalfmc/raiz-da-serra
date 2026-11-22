@@ -230,7 +230,7 @@ function telaInicio() {
   tela('Raiz da Serra', `
     <img class="logo" src="icons/logo.png" alt="Raiz da Serra, Empório Caipira">
     <p class="lema">De Gonçalves, para você</p>
-    <button class="btn s grande" data-ir="#/buscar">Buscar cliente<small>Ache todos os pedidos de uma pessoa</small></button>
+    <button class="btn s grande" data-ir="#/buscar">Buscar pedidos<small>Por cliente ou por produto</small></button>
     <button class="btn p grande" data-ir="#/pedidos">Pedidos<small>${acao ? acao + ' para cuidar' : 'Tudo em dia'}</small></button>
     <button class="btn v grande" data-ir="#/fotos">Fotos e vídeos<small>${S.midias.length} guardados</small></button>
     <button class="btn s grande" data-ir="#/controle">Controle da loja<small>Produtos, preços, margem e vendas</small></button>
@@ -268,7 +268,7 @@ function telaPedidos() {
   tela('Pedidos', `
     <button class="btn v" data-ir="#/novo">+ Novo pedido</button>
     <button class="btn s" data-ir="#/separar">Lista para separar</button>
-    <button class="btn s" data-ir="#/buscar">Buscar cliente pelo nome</button>
+    <button class="btn s" data-ir="#/buscar">Buscar por cliente ou produto</button>
     ${g('Novos', ['novo'], 'Nenhum pedido novo.')}
     ${g('Aguardando pagamento', ['pagamento'], 'Ninguém devendo.')}
     ${g('Pagos, falta entregar', ['pago'], 'Nada aqui.')}
@@ -288,18 +288,20 @@ const GRUPOS_BUSCA = [
 function pintarBusca() {
   const caixa = document.querySelector('#resBusca'); if (!caixa) return;
   const q = semAcento(S.buscaPed);
-  if (q.length < 2) { caixa.innerHTML = '<p class="vazio">Digite pelo menos duas letras do nome. A busca olha todos os pedidos: para pagar, para entregar, entregues e cancelados.</p>'; return; }
-  const achados = S.pedidos.filter(o => semAcento(o.cliente).includes(q) || String(o.numero) === q);
-  if (!achados.length) { caixa.innerHTML = '<p class="vazio">Nenhum pedido com esse nome.</p>'; return; }
+  if (q.length < 2) { caixa.innerHTML = '<p class="vazio">Digite o nome do cliente ou de um produto (ex.: doce de leite). A busca olha todos os pedidos: para pagar, para entregar, entregues e cancelados.</p>'; return; }
+  const temProd = i => semAcento(i.nome).includes(q);
+  const achados = S.pedidos.filter(o => semAcento(o.cliente).includes(q) || o.itens.some(temProd) || String(o.numero) === q);
+  const unid = achados.filter(o => o.status !== 'cancelado').reduce((s, o) => s + o.itens.filter(temProd).reduce((t, i) => t + i.qtd, 0), 0);
+  if (!achados.length) { caixa.innerHTML = '<p class="vazio">Nenhum pedido com esse cliente ou produto.</p>'; return; }
   const aPagar = achados.filter(o => ['novo', 'pagamento'].includes(o.status)).reduce((s, o) => s + o.total, 0);
-  caixa.innerHTML = `<div class="aviso"><ul><li>${achados.length} ${achados.length === 1 ? 'pedido encontrado' : 'pedidos encontrados'}</li>${aPagar ? `<li>Falta receber ${brl(aPagar)}</li>` : ''}</ul></div>` +
+  caixa.innerHTML = `<div class="aviso"><ul><li>${achados.length} ${achados.length === 1 ? 'pedido encontrado' : 'pedidos encontrados'}</li>${unid ? `<li>${unid} ${unid === 1 ? 'unidade' : 'unidades'} de "${esc(S.buscaPed.trim())}" (sem contar cancelados)</li>` : ''}${aPagar ? `<li>Falta receber ${brl(aPagar)}</li>` : ''}</ul></div>` +
     GRUPOS_BUSCA.map(([titulo, etapas]) => {
       const l = achados.filter(o => etapas.includes(o.status)).sort((a, b) => b.numero - a.numero);
       return l.length ? `<h2 class="grupo">${titulo} (${l.length})</h2>` + l.map(cardPedido).join('') : '';
     }).join('');
 }
 function telaBuscar() {
-  tela('Buscar cliente', `<label class="campo">Nome do cliente<input type="search" id="buscaPed" value="${esc(S.buscaPed)}" autocomplete="off" enterkeyhint="search"></label>
+  tela('Buscar pedidos', `<label class="campo">Cliente ou produto<input type="search" id="buscaPed" value="${esc(S.buscaPed)}" autocomplete="off" enterkeyhint="search"></label>
     <div id="resBusca"></div>`, '#/');
   const i = document.querySelector('#buscaPed');
   i.oninput = e => { S.buscaPed = e.target.value; pintarBusca(); };
