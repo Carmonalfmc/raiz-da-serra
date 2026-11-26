@@ -605,10 +605,57 @@ function vistaProdutos() {
       <div class="itens">${p.custo != null ? `Custo ${brl(p.custo)} · Margem ${pct(margemDe(p))}` : 'Custo e margem não informados'}<br>Estoque ${p.estoque != null ? p.estoque : 'não contado'}${p.minimo ? ` (mínimo ${p.minimo})` : ''}</div>${situacao(p)}</div>`).join('')}`;
 }
 
+/* ---------- calendário de vendas ---------- */
+const diaChave = iso => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const nomeDia = k => { const [a, m, d] = k.split('-').map(Number); const x = new Date(a, m - 1, d); return `${SEMANA[x.getDay()]}, ${d} de ${MESES[m - 1]}`; };
+function vendasPorDia() {
+  const por = {};
+  vendidos().forEach(o => { const k = diaChave(dataVenda(o)); const r = por[k] || (por[k] = { k, fat: 0, pedidos: [] }); r.fat += o.total; r.pedidos.push(o); });
+  return por;
+}
+function vistaCalendario() {
+  const hoje = new Date(), por = vendasPorDia();
+  if (!S.calMes) S.calMes = [hoje.getFullYear(), hoje.getMonth()];
+  const [ano, mes] = S.calMes, pre = `${ano}-${String(mes + 1).padStart(2, '0')}-`;
+  const doMes = Object.values(por).filter(r => r.k.startsWith(pre));
+  const max = Math.max(1, ...doMes.map(r => r.fat)), totMes = doMes.reduce((s, r) => s + r.fat, 0);
+  const nPed = doMes.reduce((s, r) => s + r.pedidos.length, 0);
+  const inicio = new Date(ano, mes, 1).getDay(), ndias = new Date(ano, mes + 1, 0).getDate(), hk = diaChave(hoje.toISOString());
+  let cel = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="cab">${x}</span>`).join('') + '<span></span>'.repeat(inicio);
+  for (let d = 1; d <= ndias; d++) {
+    const k = pre + String(d).padStart(2, '0'), r = por[k], a = r ? 0.18 + 0.82 * r.fat / max : 0;
+    cel += `<button class="dia${r ? ' tem' : ''}${a > 0.55 ? ' forte' : ''}${k === S.calDia ? ' sel' : ''}${k === hk ? ' hoje' : ''}" style="${r ? `background:rgba(76,91,62,${a.toFixed(2)})` : ''}" data-act="calDia" data-k="${k}"><b>${d}</b>${r ? `<small>${Math.round(r.fat)}</small>` : ''}</button>`;
+  }
+  const rank = [...doMes].sort((a, b) => b.fat - a.fat).slice(0, 10), rmax = rank[0]?.fat || 1;
+  const sel = S.calDia && por[S.calDia];
+  let det = '';
+  if (S.calDia) {
+    const itens = {};
+    (sel ? sel.pedidos : []).forEach(o => o.itens.forEach(i => { const x = itens[i.codigo] || (itens[i.codigo] = { nome: i.nome, qtd: 0 }); x.qtd += i.qtd; }));
+    det = `<h2 class="grupo" id="diaDet">${nomeDia(S.calDia)}</h2>` + (sel
+      ? `<div class="kpis"><div class="kpi"><b>${brl(sel.fat)}</b><small>vendido no dia</small></div><div class="kpi"><b>${sel.pedidos.length}</b><small>${sel.pedidos.length === 1 ? 'pedido pago' : 'pedidos pagos'}</small></div></div>
+        <p class="hist">${Object.values(itens).sort((a, b) => b.qtd - a.qtd).map(x => `${x.qtd}x ${esc(x.nome)}`).join(', ')}</p>
+        ${sel.pedidos.sort((a, b) => b.numero - a.numero).map(cardPedido).join('')}`
+      : '<p class="vazio">Nenhuma venda paga nesse dia.</p>');
+  }
+  return `<div class="calnav"><button class="btn s" data-act="calMes" data-d="-1" aria-label="Mês anterior">‹</button><b>${MESES[mes]} de ${ano}</b><button class="btn s" data-act="calMes" data-d="1" aria-label="Próximo mês">›</button></div>
+    <div class="kpis"><div class="kpi"><b>${brl(totMes)}</b><small>vendido no mês</small></div><div class="kpi"><b>${nPed}</b><small>${nPed === 1 ? 'pedido pago' : 'pedidos pagos'}</small></div></div>
+    <div class="cal">${cel}</div>
+    <p class="hist">Quanto mais escuro o dia, mais vendeu. O número embaixo é o total do dia em reais. Toque em um dia para ver os pedidos.</p>
+    ${det}
+    <h2 class="grupo">Dias que mais venderam no mês</h2>
+    ${rank.length ? rank.map((r, n) => `<div class="rank" role="link" tabindex="0" data-act="calDia" data-k="${r.k}"><div class="linha1"><span>${n + 1}º · ${nomeDia(r.k)}</span><span>${brl(r.fat)}</span></div>
+      <div class="barra"><i style="width:${Math.max(4, r.fat / rmax * 100)}%"></i></div><div class="hist">${r.pedidos.length} ${r.pedidos.length === 1 ? 'pedido' : 'pedidos'}</div></div>`).join('') : '<p class="vazio">Nenhuma venda paga nesse mês.</p>'}`;
+}
+
 function vistaVendas() {
+  const abasP = `<div class="abas pequeno">${[7, 30, 90].map(d => `<button class="${d === S.periodo ? 'on' : ''}" data-act="periodo" data-d="${d}">${d} dias</button>`).join('')}<button class="${S.periodo === 'cal' ? 'on' : ''}" data-act="periodo" data-d="cal">Calendário</button></div>`;
+  if (S.periodo === 'cal') return abasP + vistaCalendario();
   const r = resumoVendas(S.periodo), rank = Object.values(r.por).sort((a, b) => b.qtd - a.qtd || b.fat - a.fat), max = rank[0]?.qtd || 1;
   const sem = ativos().filter(p => !r.por[p.codigo]);
-  return `<div class="abas pequeno">${[7, 30, 90].map(d => `<button class="${d === S.periodo ? 'on' : ''}" data-act="periodo" data-d="${d}">${d} dias</button>`).join('')}</div>
+  return `${abasP}
     <div class="kpis">
       <div class="kpi"><b>${brl(r.fat)}</b><small>faturamento</small></div>
       <div class="kpi"><b>${r.n}</b><small>${r.n === 1 ? 'pedido pago' : 'pedidos pagos'}</small></div>
@@ -739,7 +786,9 @@ const ACOES = {
   verEntregues() { S.verEntregues = true; rota(); },
   novoProd() { formProduto(null); },
   editarProd(d) { const p = S.produtos.find(x => x.codigo === d.c); if (p) formProduto(p); },
-  periodo(d) { S.periodo = +d.d; rota(); },
+  periodo(d) { S.periodo = d.d === 'cal' ? 'cal' : +d.d; rota(); },
+  calMes(d) { let [a, m] = S.calMes; m += +d.d; if (m < 0) { m = 11; a--; } if (m > 11) { m = 0; a++; } S.calMes = [a, m]; S.calDia = null; rota(); },
+  calDia(d) { S.calDia = S.calDia === d.k ? null : d.k; rota(); if (S.calDia) document.querySelector('#diaDet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   copiar(d) { copiar(d.t, 'Texto da oferta copiado'); },
   async usarOferta(d) {
     const p = S.produtos.find(x => x.codigo === d.c);
