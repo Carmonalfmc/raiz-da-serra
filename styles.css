@@ -77,3 +77,15 @@ dialog .ver{display:block;width:100%;max-height:52vh;object-fit:contain;backgrou
 .barra i{display:block;height:100%;background:var(--verde);border-radius:6px}
 
 .quem{background:#e9dfcb;color:#2f4a32;text-align:center;padding:6px 12px;font-size:17px}
+/* calendário de vendas */
+.calnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.calnav b{font-size:20px}.calnav b::first-letter{text-transform:uppercase}
+.calnav .btn{width:56px;min-height:48px;margin:0;padding:0;font-size:26px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
+.cal .cab{text-align:center;font-weight:700;color:var(--suave);font-size:14px}
+.cal .dia{aspect-ratio:1;border:2px solid var(--linha);border-radius:10px;background:var(--papel);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;color:var(--tinta);font:inherit}
+.cal .dia b{font-size:15px;line-height:1}.cal .dia small{font-size:11px;font-weight:700;line-height:1.2}
+.cal .dia.tem{border-color:transparent}.cal .dia.forte{color:#fff}
+.cal .dia.hoje{border-color:var(--terra)}.cal .dia.sel{outline:3px solid var(--terra-esc);outline-offset:1px}
+.rank[role=link]{cursor:pointer}
+.rank .linha1{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600}.rank .linha1 span:last-child{white-space:nowrap}
