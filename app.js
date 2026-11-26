@@ -332,6 +332,7 @@ function telaPedido(id) {
     ${(o.historico || []).map(h => `<p class="hist">${dataCurta(h.em)} · ${NOME_ETAPA[h.status] || esc(h.status)}${h.por ? ' · ' + esc(h.por) : ''}</p>`).join('')}
     ${(o.entregas || []).map(e => `<p class="hist">${dataCurta(e.em)} · Entrega: ${e.itens.map(i => `${i.qtd}x ${esc(i.nome)}`).join(', ')}</p>`).join('')}
     ${(o.entregas || []).length && o.status !== 'cancelado' ? `<button class="btn s" data-act="desfazer" data-id="${o.id}">Desfazer a última entrega</button>` : ''}
+    ${o.status !== 'cancelado' ? `<button class="btn s" data-ir="#/editar/${o.id}">Editar pedido</button>` : ''}
     ${aberto ? `<button class="btn perigo" data-act="cancelar" data-id="${o.id}">Cancelar este pedido</button>` : ''}`, '#/pedidos');
 }
 
@@ -340,17 +341,39 @@ function passo(chave, valor, max) {
     <button type="button" data-act="menos" aria-label="Diminuir">−</button><output>${valor}</output>
     <button type="button" data-act="mais" aria-label="Aumentar">+</button></div>`;
 }
-function telaNovo() {
-  tela('Novo pedido', `
-    <label class="campo">Nome do cliente<input type="text" id="cliente" autocomplete="off" enterkeyhint="done"></label>
-    <label class="campo">Telefone (se quiser)<input type="tel" id="telefone" autocomplete="off"></label>
+function telaNovo(o) {
+  const chave = o ? 'ed' + o.id : 'novo';
+  if (S.carrinhoDe !== chave) {
+    S.carrinhoDe = chave; S.carrinho = {}; S.precoFix = {};
+    if (o) o.itens.forEach(i => { S.carrinho[i.codigo] = i.qtd; S.precoFix[i.codigo] = i.preco; });
+  }
+  const lista = S.produtos.filter(p => p.ativo !== false || S.carrinho[p.codigo] > 0);
+  if (o) o.itens.forEach(i => { if (!lista.some(p => p.codigo === i.codigo)) lista.push({ codigo: i.codigo, nome: i.nome, preco: i.preco }); });
+  const minimo = c => o ? (o.itens.find(i => i.codigo === c)?.entregue || 0) : 0;
+  tela(o ? `Editar pedido #${o.numero}` : 'Novo pedido', `
+    ${o && pago(o) ? '<p class="hist">Este pedido já foi pago. Se mudar os itens, combine a diferença com o cliente.</p>' : ''}
+    <label class="campo">Nome do cliente<input type="text" id="cliente" autocomplete="off" enterkeyhint="done" value="${o ? esc(o.cliente) : ''}"></label>
+    <label class="campo">Telefone (se quiser)<input type="tel" id="telefone" autocomplete="off" value="${o ? esc(o.telefone || '') : ''}"></label>
     <h2 class="grupo">Toque no + para escolher os produtos</h2>
-    ${S.produtos.filter(p => p.ativo !== false).map(p => `<div class="prod"><div class="nome">${esc(p.nome)}<small>${brl(p.preco)}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`).join('')}
-    <label class="campo">Observações (se quiser)<textarea id="obs"></textarea></label>
+    <label class="campo">Buscar produto<input type="search" id="buscaProd" placeholder="Nome ou código (ex.: doce, RS05)" autocomplete="off" enterkeyhint="search"></label>
+    <p class="vazio" id="semProd" hidden>Nenhum produto com esse nome ou código.</p>
+    ${lista.map(p => `<div class="prod" data-busca="${esc(semAcento(p.codigo + ' ' + p.nome))}"><div class="nome">${esc(p.nome)}<small>${esc(p.codigo)} · ${brl(precoDe(p))}${minimo(p.codigo) ? ` · ${minimo(p.codigo)} já entregue` : ''}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`).join('')}
+    <label class="campo">Observações (se quiser)<textarea id="obs">${o ? esc(o.obs || '') : ''}</textarea></label>
     <div class="total"><span>Total</span><span id="totalNovo">${brl(totalCarrinho())}</span></div>
-    <button class="btn p" data-act="salvarNovo">Salvar pedido</button>`, '#/pedidos');
+    ${o ? `<button class="btn p" data-act="salvarEdicao" data-id="${o.id}">Salvar alterações</button><button class="btn s" data-ir="#/pedido/${o.id}">Voltar sem salvar</button>`
+        : '<button class="btn p" data-act="salvarNovo">Salvar pedido</button>'}`, o ? '#/pedido/' + o.id : '#/pedidos');
+  const b = document.querySelector('#buscaProd');
+  b.oninput = () => {
+    const q = semAcento(b.value); let vistos = 0;
+    document.querySelectorAll('.prod[data-busca]').forEach(r => { const ok = !q || r.dataset.busca.includes(q); r.style.display = ok ? '' : 'none'; if (ok) vistos++; });
+    document.querySelector('#semProd').hidden = vistos > 0;
+  };
 }
-const totalCarrinho = () => S.produtos.reduce((s, p) => s + p.preco * (S.carrinho[p.codigo] || 0), 0);
+const precoDe = p => Number(S.precoFix?.[p.codigo] ?? p.preco);
+const totalCarrinho = () => Object.entries(S.carrinho).reduce((s, [c, q]) => {
+  if (!q) return s; const p = S.produtos.find(x => x.codigo === c) || { codigo: c, preco: S.precoFix?.[c] || 0 };
+  return s + precoDe(p) * q;
+}, 0);
 
 function telaSeparar() {
   const l = separar();
@@ -696,7 +719,7 @@ const ACOES = {
     const a = achar(d.id), u = a.entregas[a.entregas.length - 1];
     if (!await confirmar('Desfazer a última entrega?', u.itens.map(i => `${i.qtd}x ${i.nome}`).join(', ') + ' voltam para "falta entregar".', 'Sim, desfazer')) return;
     const o = clone(a);
-    o.entregas.pop().itens.forEach(s => { const i = o.itens[s.idx] ?? o.itens.find(x => x.codigo === s.codigo); if (i) i.entregue = Math.max(0, (i.entregue || 0) - s.qtd); });
+    o.entregas.pop().itens.forEach(s => { const i = o.itens.find(x => x.codigo === s.codigo) ?? o.itens[s.idx]; if (i) i.entregue = Math.max(0, (i.entregue || 0) - s.qtd); });
     if (o.status === 'finalizado' || o.status === 'entrega') mudar(o, entregue(o) ? 'entrega' : 'pago');
     if (await gravar(o)) { toast('Entrega desfeita'); rota(); }
   },
@@ -730,7 +753,7 @@ const ACOES = {
   mais(d, el) { passoMudar(el, 1); }, menos(d, el) { passoMudar(el, -1); },
   async salvarNovo(d, el) {
     const cliente = document.querySelector('#cliente').value.trim();
-    const itens = S.produtos.filter(p => S.carrinho[p.codigo] > 0).map(p => ({ codigo: p.codigo, nome: p.nome, preco: Number(p.preco), qtd: S.carrinho[p.codigo], entregue: 0 }));
+    const itens = S.produtos.filter(p => S.carrinho[p.codigo] > 0).map(p => ({ codigo: p.codigo, nome: p.nome, preco: precoDe(p), qtd: S.carrinho[p.codigo], entregue: 0 }));
     if (!cliente) { toast('Escreva o nome do cliente'); return document.querySelector('#cliente').focus(); }
     if (!itens.length) return toast('Escolha pelo menos 1 produto');
     el.disabled = true;
@@ -738,7 +761,39 @@ const ACOES = {
       cliente, telefone: document.querySelector('#telefone').value.trim(), status: 'novo', itens, entregas: [], obs: document.querySelector('#obs').value.trim(),
       total: itens.reduce((s, i) => s + i.preco * i.qtd, 0), historico: [{ em: agora(), status: 'novo', por: S.eu }], baixado: false, vendido_em: null, criado_em: agora()
     });
-    if (o) { S.carrinho = {}; toast(`Pedido #${o.numero} salvo`); location.hash = '#/pedido/' + o.id; }
+    if (o) { S.carrinho = {}; S.carrinhoDe = null; toast(`Pedido #${o.numero} salvo`); location.hash = '#/pedido/' + o.id; }
+  },
+  async salvarEdicao(d, el) {
+    const a = achar(d.id); if (!a) return;
+    const cliente = document.querySelector('#cliente').value.trim();
+    if (!cliente) { toast('Escreva o nome do cliente'); return document.querySelector('#cliente').focus(); }
+    const itens = [];
+    for (const i of a.itens) {
+      const q = S.carrinho[i.codigo] || 0;
+      if (q < (i.entregue || 0)) return toast(`${i.nome}: já foram entregues ${i.entregue}, não dá para pedir menos que isso`);
+      if (q > 0) itens.push({ ...i, qtd: q });
+    }
+    for (const [c, q] of Object.entries(S.carrinho)) {
+      if (!q || a.itens.some(i => i.codigo === c)) continue;
+      const p = S.produtos.find(x => x.codigo === c); if (!p) continue;
+      itens.push({ codigo: c, nome: p.nome, preco: Number(p.preco), qtd: q, entregue: 0 });
+    }
+    if (!itens.length) return toast('O pedido precisa ter pelo menos 1 produto. Para desistir, use Cancelar pedido.');
+    const o = clone(a);
+    o.cliente = cliente; o.telefone = document.querySelector('#telefone').value.trim(); o.obs = document.querySelector('#obs').value.trim();
+    o.itens = itens; o.total = itens.reduce((s, i) => s + i.preco * i.qtd, 0);
+    o.historico = [...(o.historico || []), { em: agora(), status: 'Pedido editado', por: S.eu }];
+    if (pago(o)) { const novo = falta(o) === 0 ? 'finalizado' : entregue(o) ? 'entrega' : 'pago'; if (novo !== o.status) mudar(o, novo); }
+    const dif = [];
+    if (a.baixado) {
+      const cods = new Set([...a.itens, ...itens].map(i => i.codigo));
+      cods.forEach(c => { const q = (itens.find(i => i.codigo === c)?.qtd || 0) - (a.itens.find(i => i.codigo === c)?.qtd || 0); if (q) dif.push({ codigo: c, qtd: q }); });
+    }
+    el.disabled = true;
+    if (await gravar(o)) {
+      if (dif.length) try { await api.ajustarEstoque(dif, -1); } catch { toast('Pedido salvo, mas não consegui acertar o estoque.'); }
+      S.carrinho = {}; S.carrinhoDe = null; toast('Pedido atualizado'); location.hash = '#/pedido/' + o.id;
+    } else el.disabled = false;
   },
   soFav() { S.soFav = !S.soFav; rota(); },
   abrirMidia(d) { const m = S.midias.find(x => String(x.id) === d.id); if (m) abrirMidia(m); },
@@ -766,6 +821,7 @@ function rota() {
   if (h === '#/pedidos') return telaPedidos();
   if (h === '#/buscar') return telaBuscar();
   if (h === '#/novo') return telaNovo();
+  if (h.startsWith('#/editar/')) { const o = achar(h.split('/')[2]); return o && o.status !== 'cancelado' ? telaNovo(o) : telaPedido(h.split('/')[2]); }
   if (h === '#/separar') return telaSeparar();
   if ((m = h.match(/^#\/fotos\/(.+)/))) return telaFotos(decodeURIComponent(m[1]));
   if (h === '#/fotos') return telaFotos(null);
@@ -773,7 +829,7 @@ function rota() {
   if (h === '#/ajustes') return telaAjustes();
   telaInicio();
 }
-window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/fotos')) { S.busca = ''; S.soFav = false; } rota(); });
+window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/fotos')) { S.busca = ''; S.soFav = false; } if (S.carrinhoDe?.startsWith('ed') && !location.hash.startsWith('#/editar/')) S.carrinhoDe = null; rota(); });
 
 async function iniciar() {
   try {
