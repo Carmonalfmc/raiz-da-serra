@@ -380,6 +380,7 @@ function regiaoAuto(bairro, cidade) {
 }
 const CAMPOS_FORM = ['cliente', 'telefone', 'obs', 'endereco', 'bairro', 'cidade', 'regiao'];
 function lerForm() { CAMPOS_FORM.forEach(k => { const el = document.querySelector('#' + k); if (el) S.form[k] = el.value; }); }
+const numAss = p => Number(String(p.cod_ass || '').slice(1)) || 99;
 const prodCat = c => S.produtos.find(x => x.codigo === c)?.categoria || null;
 function contaCat() {
   const n = { A: 0, B: 0, C: 0, D: 0 };
@@ -405,9 +406,9 @@ function telaNovo(o) {
   if (o) o.itens.forEach(i => { if (!lista.some(p => p.codigo === i.codigo)) lista.push({ codigo: i.codigo, nome: i.nome, preco: i.preco }); });
   if (ass) lista = lista.filter(p => p.categoria || S.carrinho[p.codigo] > 0);
   const minimo = c => o ? (o.itens.find(i => i.codigo === c)?.entregue || 0) : 0;
-  const linhaProd = p => `<div class="prod" data-busca="${esc(semAcento(p.codigo + ' ' + p.nome))}"><div class="nome">${p.categoria && ass ? `<span class="cat cat${p.categoria}">${p.categoria}</span>` : ''}${esc(p.nome)}<small>${esc(p.codigo)} · ${ass ? 'vale ' : ''}${brl(precoDe(p))}${minimo(p.codigo) ? ` · ${minimo(p.codigo)} já entregue` : ''}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`;
+  const linhaProd = p => `<div class="prod" data-busca="${esc(semAcento(p.codigo + ' ' + (p.cod_ass || '') + ' ' + p.nome))}"><div class="nome">${p.categoria && ass ? `<span class="cat cat${p.categoria}">${esc(p.cod_ass || p.categoria)}</span>` : ''}${esc(p.nome)}<small>${esc(p.codigo)} · ${ass ? 'vale ' : ''}${brl(precoDe(p))}${minimo(p.codigo) ? ` · ${minimo(p.codigo)} já entregue` : ''}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`;
   const produtos = ass
-    ? CATS.filter(c => pl.regra[c] || lista.some(p => p.categoria === c && S.carrinho[p.codigo] > 0)).map(c => `<h2 class="grupo cat-h"><span class="cat cat${c}">${c}</span>Categoria ${c} · escolha ${pl.regra[c] || 0}</h2>` + lista.filter(p => p.categoria === c).map(linhaProd).join('')).join('')
+    ? CATS.filter(c => pl.regra[c] || lista.some(p => p.categoria === c && S.carrinho[p.codigo] > 0)).map(c => `<h2 class="grupo cat-h"><span class="cat cat${c}">${c}</span>Categoria ${c} · escolha ${pl.regra[c] || 0}</h2>` + lista.filter(p => p.categoria === c).sort((a, b) => numAss(a) - numAss(b)).map(linhaProd).join('')).join('')
     : lista.map(linhaProd).join('');
   const opReg = REGIOES.map(r => `<option ${F.regiao === r ? 'selected' : ''}>${r}</option>`).join('');
   tela(o ? `Editar pedido #${o.numero}` : 'Novo pedido', `
@@ -425,7 +426,7 @@ function telaNovo(o) {
     <label class="campo">Região da rota (o app escolhe sozinho pelo bairro e cidade)<select id="regiao"><option value="">Escolha a região</option>${opReg}</select></label>
     <h2 class="grupo">${ass ? 'Escolha os produtos do plano' : 'Toque no + para escolher os produtos'}</h2>
     ${ass ? '<div id="statusPlano"></div>' : ''}
-    <label class="campo">Buscar produto<input type="search" id="buscaProd" placeholder="Nome ou código (ex.: doce, RS05)" autocomplete="off" enterkeyhint="search"></label>
+    <label class="campo">Buscar produto<input type="search" id="buscaProd" placeholder="${ass ? 'Código do cliente (ex.: B6) ou nome' : 'Nome ou código (ex.: doce, RS05)'}" autocomplete="off" enterkeyhint="search"></label>
     <p class="vazio" id="semProd" hidden>Nenhum produto com esse nome ou código.</p>
     ${produtos}
     <label class="campo">Observações (se quiser)<textarea id="obs">${esc(F.obs || '')}</textarea></label>
@@ -436,7 +437,8 @@ function telaNovo(o) {
   const b = document.querySelector('#buscaProd');
   b.oninput = () => {
     const q = semAcento(b.value); let vistos = 0;
-    document.querySelectorAll('.prod[data-busca]').forEach(r => { const ok = !q || r.dataset.busca.includes(q); r.style.display = ok ? '' : 'none'; if (ok) vistos++; });
+    const exato = /^[a-d]\d{1,2}$/.test(q); // código da assinatura: B1 não deve trazer B10
+    document.querySelectorAll('.prod[data-busca]').forEach(r => { const ok = !q || (exato ? r.dataset.busca.split(' ').includes(q) : r.dataset.busca.includes(q)); r.style.display = ok ? '' : 'none'; if (ok) vistos++; });
     document.querySelector('#semProd').hidden = vistos > 0;
   };
   const reg = () => { const r = regiaoAuto(document.querySelector('#bairro').value, document.querySelector('#cidade').value); if (r) document.querySelector('#regiao').value = r; };
@@ -716,7 +718,7 @@ function vistaProdutos() {
   return `<button class="btn v" data-act="novoProd">+ Novo produto</button>
     <p class="hist">Toque em um produto para mudar preço, custo e estoque. O estoque baixa sozinho quando você marca "Já pagou" e volta se o pedido for cancelado.</p>
     ${lista.map(p => `<div class="card ${p.ativo === false ? 'apagado' : ''}" role="link" tabindex="0" data-act="editarProd" data-c="${esc(p.codigo)}">
-      <div class="linha1"><span>${p.categoria ? `<span class="cat cat${p.categoria}">${p.categoria}</span>` : ''}${esc(p.nome)}</span><span>${brl(p.preco)}</span></div>
+      <div class="linha1"><span>${p.categoria ? `<span class="cat cat${p.categoria}">${esc(p.cod_ass || p.categoria)}</span>` : ''}${esc(p.nome)}</span><span>${brl(p.preco)}</span></div>
       <div class="itens">${p.custo != null ? `Custo ${brl(p.custo)} · Margem ${pct(margemDe(p))}` : 'Custo e margem não informados'}<br>Estoque ${p.estoque != null ? p.estoque : 'não contado'}${p.minimo ? ` (mínimo ${p.minimo})` : ''}</div>${situacao(p)}</div>`).join('')}`;
 }
 
@@ -808,6 +810,7 @@ function formProduto(p) {
     <label class="campo">Custo, quanto você paga (R$)<input type="text" inputmode="decimal" id="fCusto" value="${dec(p?.custo)}"></label>
     <p class="hist" id="fMargem"></p>
     <label class="campo">Categoria na assinatura<select id="fCat"><option value="">Fora da assinatura</option>${CATS.map(c => `<option ${p?.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label class="campo">Código na assinatura (ex.: B6)<input type="text" id="fCodAss" autocomplete="off" value="${esc(p?.cod_ass || '')}"></label>
     <p class="hist">A ≈ R$ 40 (35 a 45) · B ≈ R$ 30 (25 a 35) · C ≈ R$ 20 (15 a 25) · D ≈ R$ 10 (até 15)</p>
     <label class="campo">Estoque atual (deixe vazio se não controla)<input type="text" inputmode="numeric" id="fEst" value="${p?.estoque ?? ''}"></label>
     <label class="campo">Estoque mínimo, para avisar que precisa repor<input type="text" inputmode="numeric" id="fMin" value="${p?.minimo ?? 2}"></label>
@@ -825,7 +828,7 @@ function formProduto(p) {
     try {
       if (b.dataset.f === 'ativo') { const salvo = await api.salvarProduto(p.codigo, { ativo: p.ativo === false }); Object.assign(p, salvo); dlg.close(); toast(p.ativo === false ? 'Tirado do catálogo' : 'De volta ao catálogo'); return rota(); }
       const preco = num(q('#fPreco')); if (!(preco > 0)) return toast('Escreva o preço de venda');
-      const dados = { preco, categoria: q('#fCat') || null, custo: num(q('#fCusto')), estoque: q('#fEst').trim() === '' ? null : Math.max(0, Math.round(num(q('#fEst')) ?? 0)), minimo: Math.max(0, Math.round(num(q('#fMin')) ?? 0)) };
+      const dados = { preco, categoria: q('#fCat') || null, cod_ass: (q('#fCodAss') || '').toUpperCase().replace(/\s/g, '') || null, custo: num(q('#fCusto')), estoque: q('#fEst').trim() === '' ? null : Math.max(0, Math.round(num(q('#fEst')) ?? 0)), minimo: Math.max(0, Math.round(num(q('#fMin')) ?? 0)) };
       if (novo) {
         const codigo = q('#fCod').trim().toUpperCase(), nome = q('#fNome').trim();
         if (!codigo || !nome) return toast('Escreva o código e o nome');

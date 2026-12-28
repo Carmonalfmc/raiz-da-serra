@@ -91,7 +91,7 @@ dialog .ver{display:block;width:100%;max-height:52vh;object-fit:contain;backgrou
 .rank .linha1{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600}.rank .linha1 span:last-child{white-space:nowrap}
 /* assinatura e rotas */
 .pill.ass{background:#1e3023;color:#faf6ef}
-.cat{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;color:#fff;font-weight:800;font-size:16px;margin-right:8px;vertical-align:middle;flex:none}
+.cat{display:inline-flex;align-items:center;justify-content:center;min-width:28px;padding:0 5px;height:28px;border-radius:8px;color:#fff;font-weight:800;font-size:16px;margin-right:8px;vertical-align:middle;flex:none}
 .catA{background:#4a5a3c}.catB{background:#7a6a3a}.catC{background:#b9532a}.catD{background:#9c5f33}
 .cat-h{display:flex;align-items:center}
 .planos{display:grid;gap:10px;margin-top:12px}
