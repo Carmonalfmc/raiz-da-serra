@@ -104,3 +104,5 @@ dialog .ver{display:block;width:100%;max-height:52vh;object-fit:contain;backgrou
 .regs button.on{background:var(--verde);border-color:var(--verde);color:#fff}
 .regs small{opacity:.8;margin-left:4px}
 .card.end{line-height:1.45}
+.hist.alerta{color:#7A3212;font-weight:700;margin-top:12px}
+.campo input[type=checkbox]{width:24px;height:24px;vertical-align:middle;margin-right:8px}

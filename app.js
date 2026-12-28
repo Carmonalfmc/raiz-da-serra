@@ -8,7 +8,7 @@ const sb = DEMO ? null : window.supabase.createClient(CFG.supabaseUrl, CFG.supab
 
 const app = document.querySelector('#app');
 const dlg = document.querySelector('#dlg');
-const S = { form: {}, tipoNovo: 'avulso', planoNovo: 'mesa', eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', buscaPed: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
+const S = { assinantes: [], abaAss: 'falta', form: {}, tipoNovo: 'avulso', planoNovo: 'mesa', eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', buscaPed: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
 
 const PESSOAS = { 'raizdaserra.ec@gmail.com': 'Carmona', 'carmonalarc@gmail.com': 'Luis Alberto', 'raquel.morais.carmona@gmail.com': 'Raquel', 'luis.carmona@suhaiseguradora.com': 'Luis Antônio' };
 const nomeDe = email => PESSOAS[String(email || '').toLowerCase()] || String(email || '').split('@')[0] || '';
@@ -108,6 +108,13 @@ const apiDemo = {
     try { this._d = JSON.parse(localStorage.getItem('raiz-demo')); } catch { this._d = null; }
     if (!this._d) { this._d = demoInicial(); this._salvar(); }
     S.produtos = this._d.produtos; S.pedidos = this._d.pedidos; S.pix = this._d.pix; S.cfg = this._d.cfg || S.cfg;
+    S.assinantes = this._d.assinantes = this._d.assinantes || [];
+  },
+  async salvarAssinante(a) {
+    a.atualizado_em = agora();
+    if (!a.id) { a.id = 'ass-' + Date.now(); a.criado_em = agora(); this._d.assinantes.push(a); }
+    else this._d.assinantes[this._d.assinantes.findIndex(x => x.id === a.id)] = a;
+    this._salvar(); return a;
   },
   async salvarPedido(o) {
     o.atualizado_em = agora();
@@ -134,12 +141,14 @@ function checar({ data, error }) { if (error) throw new Error(error.message); re
 const urlCache = new Map();
 const apiSb = {
   async carregar() {
-    const [prod, ped, aj, mid] = await Promise.all([
+    const [prod, ped, aj, mid, ass] = await Promise.all([
       sb.from('produtos').select('*').order('codigo'),
       sb.from('pedidos').select('*').order('numero', { ascending: false }),
       sb.from('ajustes').select('*'),
-      sb.from('midias').select('*').order('criado_em', { ascending: false })
+      sb.from('midias').select('*').order('criado_em', { ascending: false }),
+      sb.from('assinantes').select('*').order('criado_em')
     ]);
+    S.assinantes = checar(ass);
     S.produtos = checar(prod); S.pedidos = checar(ped); S.midias = checar(mid);
     const ajustes = checar(aj), v = k => (ajustes.find(a => a.chave === k) || {}).valor;
     S.pix = v('pix') || '';
@@ -164,6 +173,11 @@ const apiSb = {
     const data = checar(await sb.from('pedidos').update(linha).eq('id', o.id).eq('atualizado_em', antes).select());
     if (!data.length) throw new Error('Esse pedido foi alterado em outro celular. Atualizei a tela, confira e tente de novo.');
     return data[0];
+  },
+  async salvarAssinante(a) {
+    const linha = { ...a, atualizado_em: agora(), atualizado_por: S.eu };
+    if (!a.id) { delete linha.id; return checar(await sb.from('assinantes').insert(linha).select().single()); }
+    return checar(await sb.from('assinantes').update(linha).eq('id', a.id).select().single());
   },
   async ajustarEstoque(itens, sinal) {
     for (const i of itens) checar(await sb.rpc('ajustar_estoque', { p_codigo: i.codigo, p_delta: sinal * i.qtd }));
@@ -254,6 +268,7 @@ function telaInicio() {
     <p class="lema">De Gonçalves, para você</p>
     <button class="btn s grande" data-ir="#/buscar">Buscar pedidos<small>Por cliente ou por produto</small></button>
     <button class="btn p grande" data-ir="#/pedidos">Pedidos<small>${acao ? acao + ' para cuidar' : 'Tudo em dia'}</small></button>
+    <button class="btn s grande" data-ir="#/assinantes">Assinantes<small>${S.assinantes.filter(a => a.status === 'ativa').length} ativos · ${S.assinantes.filter(a => sitAss(a, cicloAtual()) === 'falta').length} falta escolher a cesta de ${nomeMes(cicloAtual())}</small></button>
     <button class="btn s grande" data-ir="#/rotas">Rotas de entrega<small>${paraRota().length} para entregar, por região</small></button>
     <button class="btn v grande" data-ir="#/fotos">Fotos e vídeos<small>${S.midias.length} guardados</small></button>
     <button class="btn s grande" data-ir="#/controle">Controle da loja<small>Produtos, preços, margem e vendas</small></button>
@@ -343,7 +358,7 @@ function telaPedido(id) {
     <p class="hist">${NOME_ETAPA[o.status]}${o.telefone ? ' · ' + esc(o.telefone) : ''} · feito em ${dataCurta(o.criado_em)}</p>${o.atualizado_por ? `<p class="hist">Atualização realizada por ${esc(o.atualizado_por)}, ${dataCurta(o.atualizado_em)}</p>` : ''}${pills(o)}
     <table><tr><th>Produto</th><th class="n">Entregue</th><th class="n">Valor</th></tr>
     ${o.itens.map(i => `<tr><td>${esc(i.nome)}</td><td class="n">${i.entregue || 0} de ${i.qtd}</td><td class="n">${brl(i.preco * i.qtd)}</td></tr>`).join('')}</table>
-    ${ehAss(o) ? `<p class="hist">Os produtos valem ${brl(o.valor_produtos)}. O cliente paga o plano ${esc(planoDe(o)?.nome || '')}.</p>` : ''}
+    ${ehAss(o) ? `<p class="hist">Cesta de ${nomeMes(o.mes_ref)}. Os produtos valem ${brl(o.valor_produtos)}. O cliente paga o plano ${esc(planoDe(o)?.nome || '')}.</p>${o.assinante_id ? `<button class="btn s" data-ir="#/assinante/${o.assinante_id}">Ver o cadastro do assinante</button>` : ''}` : ''}
     <div class="total"><span>${ehAss(o) ? 'Plano ' + esc(planoDe(o)?.nome || '') : 'Total'}</span><span>${brl(o.total)}</span></div>
     ${o.endereco || o.bairro ? `<div class="card end"><b>Entrega</b><br>${esc(o.endereco)}${o.bairro ? '<br>' + esc(o.bairro) : ''}${o.cidade ? ', ' + esc(o.cidade) : ''}${o.regiao ? `<br><span class="pill">${esc(o.regiao)}</span>` : ''}
       <a class="btn s" href="${mapaUrl(o)}" target="_blank" rel="noopener">Abrir no mapa</a></div>` : `<p class="hist">Sem endereço de entrega. Use "Editar pedido" para colocar.</p>`}
@@ -379,7 +394,7 @@ function regiaoAuto(bairro, cidade) {
   return 'Outra cidade';
 }
 const CAMPOS_FORM = ['cliente', 'telefone', 'obs', 'endereco', 'bairro', 'cidade', 'regiao'];
-function lerForm() { CAMPOS_FORM.forEach(k => { const el = document.querySelector('#' + k); if (el) S.form[k] = el.value; }); }
+function lerForm() { CAMPOS_FORM.forEach(k => { const el = document.querySelector('#' + k); if (el) S.form[k] = el.value; }); const m = document.querySelector('#mesRef'); if (m) S.mesRefNovo = m.value; }
 const numAss = p => Number(String(p.cod_ass || '').slice(1)) || 99;
 const prodCat = c => S.produtos.find(x => x.codigo === c)?.categoria || null;
 function contaCat() {
@@ -393,13 +408,16 @@ function pintarPlano() {
   box.innerHTML = CATS.filter(c => pl.regra[c]).map(c => `<span class="pill ${n[c] === pl.regra[c] ? 'ok' : 'al'}">${c}: ${n[c]} de ${pl.regra[c]}</span>`).join('') +
     `<p class="hist">Valor dos produtos: <b>${brl(v)}</b> de no máximo ${brl(pl.teto)}. O cliente paga ${brl(pl.preco)}.</p>`;
 }
-function telaNovo(o) {
-  const chave = o ? 'ed' + o.id : 'novo';
+function telaNovo(o, as) {
+  const chave = o ? 'ed' + o.id : as ? 'ass' + as.id : 'novo';
   if (S.carrinhoDe !== chave) {
     S.carrinhoDe = chave; S.carrinho = {}; S.precoFix = {};
-    S.tipoNovo = o ? (o.tipo || 'avulso') : 'avulso'; S.planoNovo = o?.plano || 'mesa';
-    S.form = o ? { cliente: o.cliente, telefone: o.telefone || '', obs: o.obs || '', endereco: o.endereco || '', bairro: o.bairro || '', cidade: o.cidade || '', regiao: o.regiao || '' } : { cidade: 'São Paulo' };
+    S.tipoNovo = o ? (o.tipo || 'avulso') : as ? 'assinatura' : 'avulso'; S.planoNovo = o?.plano || as?.plano || 'mesa';
+    S.assinanteNovo = o?.assinante_id || as?.id || null; S.mesRefNovo = o?.mes_ref || cicloAtual();
+    const base = o || as;
+    S.form = base ? { cliente: base.cliente, telefone: base.telefone || '', obs: o?.obs || '', endereco: base.endereco || '', bairro: base.bairro || '', cidade: base.cidade || '', regiao: base.regiao || '' } : { cidade: 'São Paulo' };
     if (o) o.itens.forEach(i => { S.carrinho[i.codigo] = i.qtd; S.precoFix[i.codigo] = i.preco; });
+    if (as) (as.ultima_cesta || []).forEach(i => { if (S.produtos.some(p => p.codigo === i.codigo && p.categoria)) S.carrinho[i.codigo] = i.qtd; });
   }
   const ass = S.tipoNovo === 'assinatura', pl = PLANOS[S.planoNovo], F = S.form;
   let lista = S.produtos.filter(p => p.ativo !== false || S.carrinho[p.codigo] > 0);
@@ -416,7 +434,8 @@ function telaNovo(o) {
     <h2 class="grupo" style="margin-top:4px">Tipo de venda</h2>
     <div class="abas"><button type="button" class="${ass ? '' : 'on'}" data-act="tipoVenda" data-t="avulso">Avulsa</button><button type="button" class="${ass ? 'on' : ''}" data-act="tipoVenda" data-t="assinatura">Assinatura</button></div>
     ${ass ? `<div class="planos">${Object.entries(PLANOS).map(([k, p]) => `<button type="button" class="plano ${k === S.planoNovo ? 'on' : ''}" data-act="escolherPlano" data-p="${k}"><b>${p.nome}</b><span>${brl(p.preco)}/mês</span><small>${regraTxt(p)} · até ${brl(p.teto)}</small></button>`).join('')}</div>
-      ${pl.extra ? `<p class="hist">Bônus do plano ${pl.nome}: ${esc(pl.extra)}.</p>` : ''}` : ''}
+      ${pl.extra ? `<p class="hist">Bônus do plano ${pl.nome}: ${esc(pl.extra)}.</p>` : ''}
+      <label class="campo">Cesta de qual mês<select id="mesRef">${[...new Set([...ciclosOpcoes(), S.mesRefNovo])].sort().map(r => `<option value="${r}" ${r === S.mesRefNovo ? 'selected' : ''}>${nomeMes(r)}</option>`).join('')}</select></label>` : ''}
     <label class="campo">Nome do cliente<input type="text" id="cliente" autocomplete="off" enterkeyhint="done" value="${esc(F.cliente || '')}"></label>
     <label class="campo">Telefone${ass ? '' : ' (se quiser)'}<input type="tel" id="telefone" autocomplete="off" value="${esc(F.telefone || '')}"></label>
     <h2 class="grupo">Endereço de entrega${ass ? '' : ' (se quiser)'}</h2>
@@ -456,6 +475,140 @@ const totalCarrinho = () => Object.entries(S.carrinho).reduce((s, [c, q]) => {
   if (!q) return s; const p = S.produtos.find(x => x.codigo === c) || { codigo: c, preco: S.precoFix?.[c] || 0 };
   return s + precoDe(p) * q;
 }, 0);
+
+/* ---------- assinantes: ciclo do mês, lembretes, pulos e marcos ---------- */
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const mesRef = (d, soma) => { const x = new Date(d.getFullYear(), d.getMonth() + soma, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+const cicloAtual = () => { const d = new Date(); return mesRef(d, d.getDate() <= 15 ? 1 : 2); }; // escolhe até dia 15, recebe até dia 10 do mês seguinte
+const ciclosOpcoes = () => { const d = new Date(); return [0, 1, 2].map(k => mesRef(d, k)); };
+const nomeMes = r => { if (!r) return ''; const [a, m] = r.split('-'); return MESES[+m - 1] + (a !== String(new Date().getFullYear()) ? ' de ' + a : ''); };
+const cicloAnt = (r, k) => { const [a, m] = r.split('-').map(Number); return mesRef(new Date(a, m - 1, 1), -k); };
+const fone = t => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d; };
+const waLink = (t, txt) => fone(t) ? `https://wa.me/${fone(t)}?text=${encodeURIComponent(txt)}` : '';
+const pedidosAss = a => S.pedidos.filter(o => o.assinante_id === a.id && o.status !== 'cancelado');
+const pedidoDoCiclo = (a, c) => pedidosAss(a).find(o => o.mes_ref === c);
+const mesesAss = a => new Set(pedidosAss(a).map(o => o.mes_ref).filter(Boolean)).size;
+function sitAss(a, c) {
+  if (a.status !== 'ativa') return 'cancelada';
+  if (pedidoDoCiclo(a, c)) return 'escolheu';
+  if ((a.pulos || []).includes(c)) return 'pulou';
+  return 'falta';
+}
+const esfriando = (a, c) => a.status === 'ativa' && ((sitAss(a, c) === 'falta' && new Date().getDate() >= 13 && new Date().getDate() <= 15) ||
+  ((a.pulos || []).includes(cicloAnt(c, 1)) && (a.pulos || []).includes(cicloAnt(c, 2))));
+function marcoPendente(a) {
+  const n = mesesAss(a);
+  if (n >= 6 && !(a.marcos || []).includes('m6')) return { k: 'm6', n: 6, txt: 'um queijo extra' };
+  if (n >= 3 && !(a.marcos || []).includes('m3')) return { k: 'm3', n: 3, txt: 'um mimo da serra' };
+  return null;
+}
+const cestaTxt = a => (a.ultima_cesta || []).map(i => { const p = S.produtos.find(x => x.codigo === i.codigo); return `${i.qtd > 1 ? i.qtd + 'x ' : ''}${p?.cod_ass || i.codigo} ${p?.nome || ''}`.trim(); }).join('\n');
+const cestaCods = a => (a.ultima_cesta || []).flatMap(i => Array(i.qtd).fill(S.produtos.find(x => x.codigo === i.codigo)?.cod_ass || i.codigo)).join(', ');
+const primeiro = n => String(n || '').trim().split(' ')[0];
+function msgLembrete(a, c) {
+  const pl = PLANOS[a.plano];
+  return `Oi, ${primeiro(a.cliente)}! Aqui é do Raiz da Serra 🌲\n\nJá está aberta a escolha da sua cesta de ${nomeMes(c)} do plano ${pl.nome}.\n\n` +
+    ((a.ultima_cesta || []).length ? `Quer repetir a do mês passado?\n${cestaTxt(a)}\n\nÉ só responder *REPETE*. Se quiser trocar, manda os novos códigos (${regraTxt(pl)}).` : `Me manda os códigos que você quer (${regraTxt(pl)}). O cardápio está no nosso catálogo.`) +
+    `\n\nA escolha e o pagamento vão até o dia 15, e a entrega é até o dia 10.\n\nPrecisa de uma folga? Responde *PULAR* que esse mês fica sem cesta e sem cobrança, e você não perde a sua vaga 😉`;
+}
+const msgConfirma = (a, o) => `Prontinho, ${primeiro(a.cliente)}! Sua cesta de ${nomeMes(o.mes_ref)} está anotada 🧡\n\n${o.itens.map(i => `${i.qtd}x ${S.produtos.find(x => x.codigo === i.codigo)?.cod_ass || ''} ${i.nome}`.replace('  ', ' ')).join('\n')}\n\nValor do plano ${PLANOS[a.plano].nome}: ${brl(PLANOS[a.plano].preco)}. A chave Pix vai logo abaixo, sozinha, pra facilitar copiar.`;
+const msgPulo = (a, c) => `Combinado, ${primeiro(a.cliente)}! Sua cesta de ${nomeMes(c)} fica de folga, sem cobrança. Sua vaga continua garantida e no mês seguinte eu te chamo de novo 🌲`;
+const msgMarco = (a, m) => `Oi, ${primeiro(a.cliente)}! Você está completando ${m.n} meses com a gente na Assinatura da Serra 🧡\n\nPra agradecer, na sua próxima cesta vai ${m.txt} por nossa conta. Obrigado por fazer parte da nossa mesa!`;
+const msgOi = a => `Oi, ${primeiro(a.cliente)}, tudo bem por aí? Aqui é do Raiz da Serra 🌲\n\nSentimos sua falta nas últimas cestas. Está tudo certo com os produtos e com o plano? Se for melhor, dá pra trocar de plano ou dar uma pausa, é só me falar.`;
+
+async function salvarAss(a, txt) {
+  if (txt) a.historico = [...(a.historico || []), { em: agora(), txt, por: S.eu }];
+  try {
+    const salvo = await api.salvarAssinante(a);
+    const i = S.assinantes.findIndex(x => x.id === salvo.id); if (i >= 0) S.assinantes[i] = salvo; else S.assinantes.push(salvo);
+    return salvo;
+  } catch (e) { toast('Não consegui salvar o assinante: ' + e.message); return null; }
+}
+async function sincAssinante(o) { // cria ou atualiza o assinante a partir do pedido de assinatura
+  let a = S.assinantes.find(x => x.id === o.assinante_id) ||
+    S.assinantes.find(x => x.status === 'ativa' && ((fone(x.telefone) && fone(x.telefone) === fone(o.telefone)) || semAcento(x.cliente) === semAcento(o.cliente)));
+  const novo = !a;
+  a = novo ? { cliente: o.cliente, telefone: '', plano: o.plano, status: 'ativa', fundador: S.assinantes.filter(x => x.fundador).length < 10, inicio: agora().slice(0, 10),
+    ultima_cesta: [], pulos: [], lembretes: {}, marcos: [], historico: [], motivo_saida: '', obs: '' } : clone(a);
+  const mudouPlano = !novo && a.plano !== o.plano;
+  Object.assign(a, { cliente: o.cliente, plano: o.plano, ultima_cesta: o.itens.map(i => ({ codigo: i.codigo, qtd: i.qtd })) });
+  ['telefone', 'endereco', 'bairro', 'cidade', 'regiao'].forEach(k => { if (o[k]) a[k] = o[k]; });
+  if (o.mes_ref) a.pulos = (a.pulos || []).filter(c => c !== o.mes_ref);
+  return salvarAss(a, novo ? `Entrou no plano ${PLANOS[o.plano].nome}${a.fundador ? ' (fundador)' : ''}` : mudouPlano ? `Mudou para o plano ${PLANOS[o.plano].nome}` : `Cesta de ${nomeMes(o.mes_ref)}`);
+}
+function cestaDe(a) { // monta os itens da última cesta com os preços de hoje
+  const pl = PLANOS[a.plano], itens = [], n = { A: 0, B: 0, C: 0, D: 0 };
+  for (const i of a.ultima_cesta || []) {
+    const p = S.produtos.find(x => x.codigo === i.codigo);
+    if (!p || p.ativo === false || !p.categoria) return { erro: `${p?.nome || i.codigo} não está mais na assinatura` };
+    n[p.categoria] += i.qtd; itens.push({ codigo: p.codigo, nome: p.nome, preco: Number(p.preco), qtd: i.qtd, entregue: 0 });
+  }
+  if (!itens.length) return { erro: 'Esse assinante ainda não tem cesta anterior' };
+  if (CATS.some(c => (pl.regra[c] || 0) !== n[c])) return { erro: `A última cesta não fecha com o plano ${pl.nome} (${regraTxt(pl)})` };
+  if (itens.reduce((s, i) => s + i.preco * i.qtd, 0) > pl.teto + 0.001) return { erro: `Com os preços de hoje a cesta passa de ${brl(pl.teto)}` };
+  return { itens };
+}
+
+function telaAssinantes() {
+  const c = cicloAtual(), ativos = S.assinantes.filter(a => a.status === 'ativa');
+  const grupos = { falta: [], escolheu: [], pulou: [], todos: S.assinantes.slice() };
+  ativos.forEach(a => grupos[sitAss(a, c)].push(a));
+  const receita = ativos.reduce((s, a) => s + PLANOS[a.plano].preco, 0);
+  const aba = S.abaAss, lista = grupos[aba].sort((x, y) => semAcento(x.cliente).localeCompare(semAcento(y.cliente)));
+  const nomeAba = { falta: 'Falta escolher', escolheu: 'Já escolheram', pulou: 'Pularam', todos: 'Todos' };
+  const card = a => {
+    const st = sitAss(a, c), pl = PLANOS[a.plano], m = marcoPendente(a), env = a.lembretes?.[c];
+    const btns = [];
+    if (st === 'falta') {
+      const w = waLink(a.telefone, msgLembrete(a, c));
+      btns.push(w ? `<a class="btn p" href="${w}" target="_blank" rel="noopener" data-act="lembrete" data-id="${a.id}">${env ? 'Mandar o lembrete de novo' : 'Mandar lembrete pelo WhatsApp'}</a>` : '<p class="hist">Sem telefone. Coloque no cadastro para mandar o lembrete.</p>');
+      if ((a.ultima_cesta || []).length) btns.push(`<button class="btn s" data-act="repetirCesta" data-id="${a.id}">Respondeu REPETE: repetir a cesta</button>`);
+      btns.push(`<button class="btn s" data-ir="#/novo/ass/${a.id}">Montar cesta nova</button>`, `<button class="btn s" data-act="pularMes" data-id="${a.id}">Respondeu PULAR: pular ${nomeMes(c)}</button>`);
+    } else if (st === 'escolheu') btns.push(`<button class="btn s" data-ir="#/pedido/${pedidoDoCiclo(a, c).id}">Ver o pedido de ${nomeMes(c)}</button>`);
+    else if (st === 'pulou') btns.push(`<button class="btn s" data-act="desfazerPulo" data-id="${a.id}">Desfazer o pulo de ${nomeMes(c)}</button>`);
+    if (m && a.status === 'ativa') { const w = waLink(a.telefone, msgMarco(a, m)); btns.push(`<p class="hist alerta">🎁 Completou ${m.n} meses: vai ${m.txt} na próxima cesta.</p>${w ? `<a class="btn s" href="${w}" target="_blank" rel="noopener">Avisar o cliente</a>` : ''}<button class="btn s" data-act="marcoFeito" data-id="${a.id}" data-k="${m.k}">Já separei ${m.txt}</button>`); }
+    if (esfriando(a, c)) { const w = waLink(a.telefone, msgOi(a)); btns.push(`<p class="hist alerta">⚠️ Esfriando: ${st === 'falta' ? 'ainda não escolheu e o prazo acaba dia 15' : 'pulou os dois últimos meses'}. Vale mandar um oi.</p>${w ? `<a class="btn s" href="${w}" target="_blank" rel="noopener">Mandar um oi</a>` : ''}`); }
+    return `<div class="card"><div role="link" tabindex="0" data-ir="#/assinante/${a.id}">
+      <div class="linha1"><span>${esc(a.cliente)}</span><span>${brl(pl.preco)}</span></div>
+      <div class="itens">Plano ${esc(pl.nome)} · ${mesesAss(a)} ${mesesAss(a) === 1 ? 'mês' : 'meses'}${a.bairro ? ' · ' + esc(a.bairro) : ''}${(a.ultima_cesta || []).length ? `<br>Última cesta: ${esc(cestaCods(a))}` : ''}${env ? `<br>Lembrete enviado em ${dataCurta(env)}` : ''}</div>
+      ${a.fundador ? '<span class="pill ass">Fundador · preço garantido 2027</span>' : ''}${a.status !== 'ativa' ? '<span class="pill">Cancelada</span>' : st === 'escolheu' ? '<span class="pill ok">Escolheu</span>' : st === 'pulou' ? '<span class="pill">Pulou o mês</span>' : '<span class="pill al">Falta escolher</span>'}</div>
+      ${btns.join('')}</div>`;
+  };
+  tela('Assinantes', `
+    <p class="hist">Cesta de <b>${nomeMes(c)}</b>: escolha e pagamento até o dia 15, entrega até o dia 10. Todo dia 12, mande o lembrete para quem falta escolher.</p>
+    <div class="kpis"><div class="kpi"><b>${ativos.length}</b><small>assinaturas ativas</small></div><div class="kpi"><b>${brl(receita)}</b><small>receita garantida por mês</small></div>
+      <div class="kpi"><b>${grupos.escolheu.length}</b><small>já escolheram</small></div><div class="kpi ${grupos.falta.length ? 'al' : ''}"><b>${grupos.falta.length}</b><small>falta escolher</small></div></div>
+    <div class="regs">${Object.keys(nomeAba).map(k => `<button class="${k === aba ? 'on' : ''}" data-act="abaAss" data-a="${k}">${nomeAba[k]} <small>${grupos[k].length}</small></button>`).join('')}</div>
+    ${lista.length ? lista.map(card).join('') : `<p class="vazio">${aba === 'falta' ? 'Todo mundo já escolheu a cesta deste mês 🎉' : 'Ninguém aqui.'}</p>`}
+    <p class="hist">Assinante novo entra sozinho quando você salva um pedido do tipo Assinatura. Os 10 primeiros viram fundadores.</p>`, '#/');
+}
+function telaAssinante(id) {
+  const a = S.assinantes.find(x => x.id === id); if (!a) return telaAssinantes();
+  const pl = PLANOS[a.plano], peds = pedidosAss(a).sort((x, y) => (y.mes_ref || '').localeCompare(x.mes_ref || ''));
+  tela(a.cliente, `
+    ${a.fundador ? '<span class="pill ass">Fundador · preço garantido em 2027</span>' : ''}<span class="pill ${a.status === 'ativa' ? 'ok' : ''}">${a.status === 'ativa' ? 'Ativa' : 'Cancelada'}</span>
+    <p class="hist">Desde ${String(a.inicio || '').split('-').reverse().join('/')} · ${mesesAss(a)} ${mesesAss(a) === 1 ? 'mês' : 'meses'} com a gente${a.motivo_saida ? ' · Motivo da saída: ' + esc(a.motivo_saida) : ''}</p>
+    <h2 class="grupo">Plano</h2>
+    <div class="planos">${Object.entries(PLANOS).map(([k, p]) => `<button type="button" class="plano ${k === a.plano ? 'on' : ''}" data-act="mudarPlanoAss" data-id="${a.id}" data-p="${k}"><b>${p.nome}</b><span>${brl(p.preco)}/mês</span><small>${regraTxt(p)} · até ${brl(p.teto)}</small></button>`).join('')}</div>
+    <p class="hist">Consumiu mais? Suba de plano. Sobrou? Desça para um mais simples. Vale a partir da próxima cesta.</p>
+    <h2 class="grupo">Cadastro</h2>
+    <label class="campo">Telefone<input type="tel" id="aTel" value="${esc(a.telefone || '')}"></label>
+    <label class="campo">Rua, número e complemento<input type="text" id="aEnd" value="${esc(a.endereco || '')}"></label>
+    <label class="campo">Bairro<input type="text" id="aBairro" value="${esc(a.bairro || '')}"></label>
+    <label class="campo">Cidade<input type="text" id="aCidade" value="${esc(a.cidade || '')}"></label>
+    <label class="campo">Região da rota<select id="aReg"><option value="">Escolha a região</option>${REGIOES.map(r => `<option ${a.regiao === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+    <label class="campo">Observações<textarea id="aObs">${esc(a.obs || '')}</textarea></label>
+    <label class="campo"><input type="checkbox" id="aFund" ${a.fundador ? 'checked' : ''}> Assinante fundador (preço garantido em 2027)</label>
+    <button class="btn p" data-act="salvarAssCad" data-id="${a.id}">Salvar cadastro</button>
+    <h2 class="grupo">Última cesta</h2>
+    <p>${(a.ultima_cesta || []).length ? esc(cestaTxt(a)).replace(/\n/g, '<br>') : 'Ainda não tem.'}</p>
+    <h2 class="grupo">Cestas</h2>
+    ${peds.length ? peds.map(o => `<button class="btn s" data-ir="#/pedido/${o.id}">${nomeMes(o.mes_ref) || 'sem mês'} · #${o.numero} · ${NOME_ETAPA[o.status]}</button>`).join('') : '<p class="hist">Nenhuma cesta ainda.</p>'}
+    ${(a.pulos || []).length ? `<p class="hist">Meses pulados: ${a.pulos.map(nomeMes).join(', ')}</p>` : ''}
+    <h2 class="grupo">Histórico</h2>
+    ${(a.historico || []).slice().reverse().map(h => `<p class="hist">${dataCurta(h.em)} · ${esc(h.txt)}${h.por ? ' · ' + esc(h.por) : ''}</p>`).join('')}
+    ${a.status === 'ativa' ? `<button class="btn perigo" data-act="cancelarAss" data-id="${a.id}">Cancelar assinatura</button>` : `<button class="btn s" data-act="reativarAss" data-id="${a.id}">Reativar assinatura</button>`}`, '#/assinantes');
+}
 
 /* ---------- rotas de entrega por região ---------- */
 const mapaUrl = o => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([o.endereco, o.bairro, o.cidade].filter(Boolean).join(', '));
@@ -724,7 +877,6 @@ function vistaProdutos() {
 
 /* ---------- calendário de vendas ---------- */
 const diaChave = iso => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const nomeDia = k => { const [a, m, d] = k.split('-').map(Number); const x = new Date(a, m - 1, d); return `${SEMANA[x.getDay()]}, ${d} de ${MESES[m - 1]}`; };
 function vendasPorDia() {
@@ -850,12 +1002,14 @@ function dadosForm() { // lê a tela de novo pedido / edição e confere as regr
   if (!cliente) { toast('Escreva o nome do cliente'); document.querySelector('#cliente').focus(); return null; }
   const d = { cliente, telefone: (F.telefone || '').trim(), obs: (F.obs || '').trim(), endereco: (F.endereco || '').trim(), bairro: (F.bairro || '').trim(), cidade: (F.cidade || '').trim(), regiao: F.regiao || '' };
   if (!d.regiao && d.bairro) d.regiao = regiaoAuto(d.bairro, d.cidade);
-  d.tipo = ass ? 'assinatura' : 'avulso'; d.plano = ass ? S.planoNovo : null;
+  d.tipo = ass ? 'assinatura' : 'avulso'; d.plano = ass ? S.planoNovo : null; d.mes_ref = ass ? S.mesRefNovo : null; d.assinante_id = ass ? S.assinanteNovo : null;
   if (ass) {
     if (!d.endereco || !d.bairro || !d.regiao) { toast('Na assinatura, preencha endereço, bairro e região'); return null; }
     const n = contaCat(), faltam = CATS.filter(c => (pl.regra[c] || 0) !== n[c]);
     if (faltam.length) { toast(`Falta acertar a categoria ${faltam.join(', ')} do plano ${pl.nome} (${regraTxt(pl)})`); return null; }
     if (totalCarrinho() > pl.teto + 0.001) { toast(`Os produtos passam de ${brl(pl.teto)}`); return null; }
+    const dup = S.pedidos.find(o => o.status !== 'cancelado' && o.mes_ref === d.mes_ref && d.assinante_id && o.assinante_id === d.assinante_id && o.id !== (S.carrinhoDe || '').slice(2));
+    if (dup) { toast(`Esse assinante já tem a cesta de ${nomeMes(d.mes_ref)} (pedido #${dup.numero})`); return null; }
   }
   return d;
 }
@@ -945,6 +1099,7 @@ const ACOES = {
     el.disabled = true;
     const n = { ...f, status: 'novo', itens, entregas: [], historico: [{ em: agora(), status: 'novo', por: S.eu }], baixado: false, vendido_em: null, criado_em: agora() };
     fecharTotal(n, itens);
+    if (ehAss(n)) { const a = await sincAssinante(n); if (!a) { el.disabled = false; return; } n.assinante_id = a.id; }
     const o = await gravar(n);
     if (!o) el.disabled = false;
     if (o) { S.carrinho = {}; S.carrinhoDe = null; toast(`Pedido #${o.numero} salvo`); location.hash = '#/pedido/' + o.id; }
@@ -966,6 +1121,7 @@ const ACOES = {
     if (!itens.length) return toast('O pedido precisa ter pelo menos 1 produto. Para desistir, use Cancelar pedido.');
     const o = clone(a);
     Object.assign(o, f); o.itens = itens; fecharTotal(o, itens);
+    if (ehAss(o)) { const as = await sincAssinante(o); if (!as) return; o.assinante_id = as.id; }
     o.historico = [...(o.historico || []), { em: agora(), status: 'Pedido editado', por: S.eu }];
     if (pago(o)) { const novo = falta(o) === 0 ? 'finalizado' : entregue(o) ? 'entrega' : 'pago'; if (novo !== o.status) mudar(o, novo); }
     const dif = [];
@@ -993,6 +1149,61 @@ const ACOES = {
     S.planoNovo = d.p; rota();
   },
   rotaReg(d) { S.rotaReg = d.r; rota(); },
+  abaAss(d) { S.abaAss = d.a; rota(); },
+  async lembrete(d) { // o link do WhatsApp abre sozinho; aqui só anota que foi enviado
+    const a = clone(S.assinantes.find(x => x.id === d.id)); const c = cicloAtual();
+    a.lembretes = { ...(a.lembretes || {}), [c]: agora() };
+    await salvarAss(a, `Lembrete da cesta de ${nomeMes(c)}`); setTimeout(rota, 400);
+  },
+  async repetirCesta(d) {
+    const a = S.assinantes.find(x => x.id === d.id), c = cicloAtual();
+    const r = cestaDe(a); if (r.erro) return toast(r.erro + '. Use "Montar cesta nova".');
+    if (pedidoDoCiclo(a, c)) return toast(`Já existe a cesta de ${nomeMes(c)}`);
+    if (!await confirmar('Repetir a cesta?', `${a.cliente}, plano ${PLANOS[a.plano].nome}, cesta de ${nomeMes(c)}: ${cestaCods(a)}.`, 'Sim, repetir')) return;
+    const n = { cliente: a.cliente, telefone: a.telefone, obs: '', endereco: a.endereco, bairro: a.bairro, cidade: a.cidade, regiao: a.regiao, tipo: 'assinatura', plano: a.plano, mes_ref: c, assinante_id: a.id,
+      status: 'novo', itens: r.itens, entregas: [], historico: [{ em: agora(), status: 'novo', por: S.eu }], baixado: false, vendido_em: null, criado_em: agora() };
+    fecharTotal(n, r.itens);
+    const as = await sincAssinante(n); if (!as) return;
+    const o = await gravar(n);
+    if (o) { toast(`Cesta repetida no pedido #${o.numero}`); location.hash = '#/pedido/' + o.id; setTimeout(() => copiar(msgConfirma(as, o), 'Mensagem de confirmação copiada. Cole no WhatsApp do cliente.'), 300); }
+  },
+  async pularMes(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id)), c = cicloAtual();
+    if (!await confirmar(`Pular ${nomeMes(c)}?`, `${a.cliente} fica sem cesta e sem cobrança em ${nomeMes(c)}, e continua com a vaga.`, 'Sim, pular este mês')) return;
+    a.pulos = [...new Set([...(a.pulos || []), c])];
+    if (await salvarAss(a, `Pulou a cesta de ${nomeMes(c)}`)) { rota(); copiar(msgPulo(a, c), 'Mensagem de confirmação copiada. Cole no WhatsApp do cliente.'); }
+  },
+  async desfazerPulo(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id)), c = cicloAtual();
+    a.pulos = (a.pulos || []).filter(x => x !== c);
+    if (await salvarAss(a, `Voltou para a cesta de ${nomeMes(c)}`)) rota();
+  },
+  async marcoFeito(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id));
+    a.marcos = [...new Set([...(a.marcos || []), d.k])];
+    if (await salvarAss(a, d.k === 'm6' ? 'Separado o queijo extra dos 6 meses' : 'Separado o mimo dos 3 meses')) rota();
+  },
+  async mudarPlanoAss(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id)); if (a.plano === d.p) return;
+    const de = PLANOS[a.plano].nome; a.plano = d.p;
+    if (await salvarAss(a, `Mudou do plano ${de} para o ${PLANOS[d.p].nome}`)) { toast(`Plano mudou para ${PLANOS[d.p].nome}. Vale a partir da próxima cesta.`); rota(); }
+  },
+  async salvarAssCad(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id)), q = id => document.querySelector(id);
+    Object.assign(a, { telefone: q('#aTel').value.trim(), endereco: q('#aEnd').value.trim(), bairro: q('#aBairro').value.trim(), cidade: q('#aCidade').value.trim(), regiao: q('#aReg').value || regiaoAuto(q('#aBairro').value, q('#aCidade').value), obs: q('#aObs').value.trim(), fundador: q('#aFund').checked });
+    if (await salvarAss(a, 'Cadastro atualizado')) { toast('Cadastro salvo'); rota(); }
+  },
+  async cancelarAss(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id));
+    if (!await confirmar('Antes de cancelar', `Ofereça primeiro pular um mês ou descer para um plano mais simples. Muita gente só precisa de uma folga. Se mesmo assim ${primeiro(a.cliente)} quiser sair, toque em continuar.`, 'Continuar e cancelar', true)) return;
+    const motivo = prompt('Qual foi o motivo da saída? (ajuda a melhorar os planos)') || '';
+    a.status = 'cancelada'; a.motivo_saida = motivo.trim();
+    if (await salvarAss(a, 'Cancelou a assinatura' + (motivo ? ': ' + motivo.trim() : ''))) { toast('Assinatura cancelada'); rota(); }
+  },
+  async reativarAss(d) {
+    const a = clone(S.assinantes.find(x => x.id === d.id)); a.status = 'ativa'; a.motivo_saida = '';
+    if (await salvarAss(a, 'Voltou para a assinatura')) { toast('Assinatura reativada'); rota(); }
+  },
   copRota(d) { copiar(textoRota(d.r), 'Rota copiada. Cole no WhatsApp do entregador.'); },
   abrirMidia(d) { const m = S.midias.find(x => String(x.id) === d.id); if (m) abrirMidia(m); },
   async salvarPix() { try { const v = document.querySelector('#pix').value.trim(); await api.salvarPix(v); S.pix = v; toast('Chave Pix salva'); } catch (e) { toast('Não consegui salvar: ' + e.message); } },
@@ -1026,6 +1237,9 @@ function rota() {
   if (h === '#/pedidos') return telaPedidos();
   if (h === '#/buscar') return telaBuscar();
   if (h === '#/novo') return telaNovo();
+  if (h.startsWith('#/novo/ass/')) { const a = S.assinantes.find(x => x.id === h.split('/')[3]); return a ? telaNovo(null, a) : telaAssinantes(); }
+  if (h === '#/assinantes') return telaAssinantes();
+  if (h.startsWith('#/assinante/')) return telaAssinante(h.split('/')[2]);
   if (h.startsWith('#/editar/')) { const o = achar(h.split('/')[2]); return o && o.status !== 'cancelado' ? telaNovo(o) : telaPedido(h.split('/')[2]); }
   if (h === '#/separar') return telaSeparar();
   if (h === '#/rotas') return telaRotas();
@@ -1035,7 +1249,7 @@ function rota() {
   if (h === '#/ajustes') return telaAjustes();
   telaInicio();
 }
-window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/fotos')) { S.busca = ''; S.soFav = false; } if (S.carrinhoDe?.startsWith('ed') && !location.hash.startsWith('#/editar/')) S.carrinhoDe = null; rota(); });
+window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/fotos')) { S.busca = ''; S.soFav = false; } if ((S.carrinhoDe?.startsWith('ed') && !location.hash.startsWith('#/editar/')) || (S.carrinhoDe?.startsWith('ass') && !location.hash.startsWith('#/novo/ass/'))) S.carrinhoDe = null; rota(); });
 
 async function iniciar() {
   try {
