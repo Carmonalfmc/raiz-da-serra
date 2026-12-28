@@ -89,3 +89,18 @@ dialog .ver{display:block;width:100%;max-height:52vh;object-fit:contain;backgrou
 .cal .dia.hoje{border-color:var(--terra)}.cal .dia.sel{outline:3px solid var(--terra-esc);outline-offset:1px}
 .rank[role=link]{cursor:pointer}
 .rank .linha1{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600}.rank .linha1 span:last-child{white-space:nowrap}
+/* assinatura e rotas */
+.pill.ass{background:#1e3023;color:#faf6ef}
+.cat{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;color:#fff;font-weight:800;font-size:16px;margin-right:8px;vertical-align:middle;flex:none}
+.catA{background:#4a5a3c}.catB{background:#7a6a3a}.catC{background:#b9532a}.catD{background:#9c5f33}
+.cat-h{display:flex;align-items:center}
+.planos{display:grid;gap:10px;margin-top:12px}
+.plano{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;padding:14px 16px;border-radius:16px;border:2px solid var(--linha);background:var(--papel);font:inherit;color:inherit}
+.plano b{font-size:20px}.plano span{font-weight:800;font-size:19px;text-align:right}.plano small{grid-column:1/-1;color:var(--suave);font-size:16px}
+.plano.on{background:#1e3023;border-color:#1e3023;color:#faf6ef}.plano.on small{color:#d9c8a8}
+.campo select{display:block;width:100%;min-height:58px;margin-top:6px;padding:0 12px;border:2px solid #A8977F;border-radius:14px;background:#fff;font:inherit;font-size:20px}
+.regs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.regs button{min-height:48px;padding:0 16px;border-radius:999px;border:2px solid var(--linha);background:var(--papel);font:inherit;font-weight:700;font-size:17px}
+.regs button.on{background:var(--verde);border-color:var(--verde);color:#fff}
+.regs small{opacity:.8;margin-left:4px}
+.card.end{line-height:1.45}

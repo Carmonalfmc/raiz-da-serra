@@ -8,7 +8,7 @@ const sb = DEMO ? null : window.supabase.createClient(CFG.supabaseUrl, CFG.supab
 
 const app = document.querySelector('#app');
 const dlg = document.querySelector('#dlg');
-const S = { eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', buscaPed: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
+const S = { form: {}, tipoNovo: 'avulso', planoNovo: 'mesa', eu: '', produtos: [], pedidos: [], midias: [], pix: '', carrinho: {}, busca: '', buscaPed: '', soFav: false, verEntregues: false, periodo: 30, cfg: { dias: 14, margem: 25, desc: 20 } };
 
 const PESSOAS = { 'raizdaserra.ec@gmail.com': 'Carmona', 'carmonalarc@gmail.com': 'Luis Alberto', 'raquel.morais.carmona@gmail.com': 'Raquel', 'luis.carmona@suhaiseguradora.com': 'Luis Antônio' };
 const nomeDe = email => PESSOAS[String(email || '').toLowerCase()] || String(email || '').split('@')[0] || '';
@@ -16,6 +16,25 @@ const PASTAS = ['Queijos', 'Torresmo', 'Doces', 'Ovos e banha', 'Pão de queijo 
 const VENDIDO = ['pago', 'entrega', 'finalizado'];
 const NOME_ETAPA = { novo: 'Novo pedido', pagamento: 'Aguardando pagamento', pago: 'Pago', entrega: 'Entrega parcial', finalizado: 'Entregue', cancelado: 'Cancelado' };
 const LIMITE_MB = 50;
+
+/* ---------- assinatura da serra ---------- */
+const PLANOS = {
+  mesa: { nome: 'Mesa Farta', preco: 150, teto: 175, regra: { A: 2, B: 2, C: 1, D: 1 }, extra: 'Prioridade na reserva dos queijos e um mimo surpresa' },
+  serra: { nome: 'Serra', preco: 100, teto: 115, regra: { A: 1, B: 1, C: 1, D: 1 } },
+  raiz: { nome: 'Raiz', preco: 50, teto: 55, regra: { B: 1, C: 1 } }
+};
+const CATS = ['A', 'B', 'C', 'D'];
+const ehAss = o => o && o.tipo === 'assinatura';
+const planoDe = o => PLANOS[o?.plano] || null;
+const regraTxt = pl => CATS.filter(c => pl.regra[c]).map(c => `${pl.regra[c]} ${c}`).join(' + ');
+const REGIOES = ['Guarulhos', 'Zona Norte', 'Zona Oeste', 'Zona Sul', 'Zona Leste', 'Centro', 'Outra cidade'];
+const BAIRROS_SP = {
+  'Zona Norte': ['jardim sao paulo', 'santana', 'tucuruvi', 'mandaqui', 'casa verde', 'limao', 'freguesia do o', 'vila guilherme', 'vila maria', 'tremembe', 'parada inglesa', 'vila mazzei', 'lauzane', 'imirim', 'cachoeirinha', 'brasilandia', 'pirituba', 'jacana', 'agua fria', 'vila medeiros', 'carandiru', 'horto florestal', 'jardim franca', 'vila galvao sp', 'chora menino', 'barro branco', 'jardim andarai', 'vila nova cachoeirinha', 'jaragua', 'perus', 'vila sabrina', 'jardim brasil', 'vila constanca'],
+  'Zona Oeste': ['lapa', 'pinheiros', 'perdizes', 'pompeia', 'butanta', 'vila madalena', 'barra funda', 'agua branca', 'vila leopoldina', 'alto de pinheiros', 'jaguare', 'sumare', 'rio pequeno', 'vila sonia', 'jardim paulistano', 'alto da lapa', 'vila romana'],
+  'Centro': ['bom retiro', 'santa cecilia', 'bela vista', 'republica', 'se', 'consolacao', 'liberdade', 'higienopolis', 'cambuci', 'luz', 'campos eliseos', 'pacaembu'],
+  'Zona Sul': ['moema', 'vila mariana', 'saude', 'ipiranga', 'santo amaro', 'campo belo', 'brooklin', 'jabaquara', 'morumbi', 'vila olimpia', 'itaim bibi', 'paraiso', 'aclimacao', 'interlagos', 'campo limpo', 'cursino', 'jardins'],
+  'Zona Leste': ['tatuape', 'mooca', 'penha', 'carrao', 'vila formosa', 'belem', 'bras', 'itaquera', 'analia franco', 'vila prudente', 'aricanduva', 'vila matilde', 'sao mateus', 'agua rasa', 'cangaiba', 'ermelino matarazzo', 'sao miguel paulista', 'guaianases']
+};
 
 /* ---------- utilidades ---------- */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +83,7 @@ const DEMO_PRODUTOS = [
   ['RS16', 'Doce de Leite com Açúcar 600 g', 28], ['RS17', 'Cocada Cremosa com Maracujá com Açúcar 600 g', 28],
   ['RS18', 'Queijo Meia Cura Meia Banda (aprox. 450 g)', 28], ['RS19', 'Queijo Meia Cura Peça Inteira (aprox. 900 g)', 50],
   ['RS20', 'Requeijão do Norte 300 g', 28], ['RS21', 'Queijo Mussarela Nozinho (aprox. 280 g)', 25]
-].map(([codigo, nome, preco]) => ({ codigo, nome, preco, custo: null, estoque: null, minimo: 2, ativo: true, criado_em: new Date(Date.now() - 30 * 864e5).toISOString() }));
+].map(([codigo, nome, preco]) => ({ codigo, nome, preco, categoria: preco > 35 ? 'A' : preco > 25 ? 'B' : preco > 15 ? 'C' : 'D', custo: null, estoque: null, minimo: 2, ativo: true, criado_em: new Date(Date.now() - 30 * 864e5).toISOString() }));
 
 function demoInicial() {
   const it = (c, q, e) => { const p = DEMO_PRODUTOS.find(x => x.codigo === c); return { codigo: c, nome: p.nome, preco: p.preco, qtd: q, entregue: e || 0 }; };
@@ -193,13 +212,16 @@ async function gravar(o) {
 /* ---------- textos prontos ---------- */
 const linhaItem = (i, comPreco) => `${i.qtd}x ${i.nome}` + (comPreco ? ` (${brl(i.preco * i.qtd)})` : '');
 function msgCobranca(o) {
-  return `Oi, ${o.cliente.split(' ')[0]}! Obrigado pelo pedido 🧡\n\n${o.itens.map(i => linhaItem(i)).join('\n')}\n\nTotal: ${brl(o.total)}\n\n` +
+  const cab = ehAss(o) ? `Oi, ${o.cliente.split(' ')[0]}! Que alegria ter você na Assinatura da Serra 🧡\n\nPlano ${planoDe(o)?.nome}:\n` : `Oi, ${o.cliente.split(' ')[0]}! Obrigado pelo pedido 🧡\n\n`;
+  return `${cab}${o.itens.map(i => linhaItem(i)).join('\n')}\n\n${ehAss(o) ? 'Valor do plano' : 'Total'}: ${brl(o.total)}\n\n` +
     'Pra pagar é só fazer o Pix na chave que vou mandar logo abaixo, sozinha, pra facilitar copiar.\n\n' +
     'Quando fizer, me manda o comprovante por aqui que eu já separo tudo e combino a entrega com você';
 }
 function msgGrupo(o) {
-  return `*NOVO PEDIDO #${o.numero}*\n\nCliente: ${o.cliente}\n\nItens:\n${o.itens.map(i => linhaItem(i, true)).join('\n')}\n\n` +
-    `Total: ${brl(o.total)}\n\nEntrega: Em mãos (pedido de ${dataCurta(o.criado_em)})\n\nEtapa: ${NOME_ETAPA[o.status]}`;
+  const ass = ehAss(o);
+  return `*${ass ? 'NOVA ASSINATURA' : 'NOVO PEDIDO'} #${o.numero}*\n\nCliente: ${o.cliente}${ass ? `\nPlano: ${planoDe(o)?.nome} (${brl(o.total)})` : ''}\n\nItens:\n${o.itens.map(i => linhaItem(i, !ass)).join('\n')}\n\n` +
+    (ass ? `Produtos valem: ${brl(o.valor_produtos)}` : `Total: ${brl(o.total)}`) +
+    `\n\nEntrega: ${o.bairro ? `${o.bairro}${o.regiao ? ' (' + o.regiao + ')' : ''}` : 'Em mãos'} (pedido de ${dataCurta(o.criado_em)})\n\nEtapa: ${NOME_ETAPA[o.status]}`;
 }
 function separar() {
   const m = new Map();
@@ -232,6 +254,7 @@ function telaInicio() {
     <p class="lema">De Gonçalves, para você</p>
     <button class="btn s grande" data-ir="#/buscar">Buscar pedidos<small>Por cliente ou por produto</small></button>
     <button class="btn p grande" data-ir="#/pedidos">Pedidos<small>${acao ? acao + ' para cuidar' : 'Tudo em dia'}</small></button>
+    <button class="btn s grande" data-ir="#/rotas">Rotas de entrega<small>${paraRota().length} para entregar, por região</small></button>
     <button class="btn v grande" data-ir="#/fotos">Fotos e vídeos<small>${S.midias.length} guardados</small></button>
     <button class="btn s grande" data-ir="#/controle">Controle da loja<small>Produtos, preços, margem e vendas</small></button>
     <button class="btn s grande" disabled>Criar post<small>Chega na próxima versão</small></button>
@@ -247,7 +270,8 @@ function botaoPasso(o) {
 }
 function pills(o) {
   const t = o.itens.reduce((s, i) => s + i.qtd, 0), e = entregue(o); let h = '';
-  if (o.status === 'cancelado') return '<span class="pill">Cancelado</span>';
+  if (ehAss(o)) h += `<span class="pill ass">Assinatura · ${esc(planoDe(o)?.nome || o.plano)}</span>`;
+  if (o.status === 'cancelado') return h + '<span class="pill">Cancelado</span>';
   h += pago(o) ? '<span class="pill ok">Pago</span>' : '<span class="pill al">Falta pagamento</span>';
   if (e && e < t) h += `<span class="pill al">Entrega parcial ${e}/${t}</span>`;
   if (e && e === t) h += '<span class="pill ok">Tudo entregue</span>';
@@ -256,7 +280,7 @@ function pills(o) {
 function cardPedido(o) {
   return `<div class="card"><div role="link" tabindex="0" data-ir="#/pedido/${o.id}">
     <div class="linha1"><span>#${o.numero} ${esc(o.cliente)}</span><span>${brl(o.total)}</span></div>
-    <div class="itens">${o.itens.map(i => esc(linhaItem(i))).join('<br>')}</div>${pills(o)}</div>
+    <div class="itens">${o.itens.map(i => esc(linhaItem(i))).join('<br>')}${o.bairro ? `<br><span class="hist">${esc(o.bairro)}${o.regiao ? ' · ' + esc(o.regiao) : ''}</span>` : ''}</div>${pills(o)}</div>
     ${botaoPasso(o)}<button class="btn s" data-ir="#/pedido/${o.id}">Abrir pedido</button></div>`;
 }
 function telaPedidos() {
@@ -268,6 +292,7 @@ function telaPedidos() {
   tela('Pedidos', `
     <button class="btn v" data-ir="#/novo">+ Novo pedido</button>
     <button class="btn s" data-ir="#/separar">Lista para separar</button>
+    <button class="btn s" data-ir="#/rotas">Rotas de entrega por região</button>
     <button class="btn s" data-ir="#/buscar">Buscar por cliente ou produto</button>
     ${g('Novos', ['novo'], 'Nenhum pedido novo.')}
     ${g('Aguardando pagamento', ['pagamento'], 'Ninguém devendo.')}
@@ -318,7 +343,10 @@ function telaPedido(id) {
     <p class="hist">${NOME_ETAPA[o.status]}${o.telefone ? ' · ' + esc(o.telefone) : ''} · feito em ${dataCurta(o.criado_em)}</p>${o.atualizado_por ? `<p class="hist">Atualização realizada por ${esc(o.atualizado_por)}, ${dataCurta(o.atualizado_em)}</p>` : ''}${pills(o)}
     <table><tr><th>Produto</th><th class="n">Entregue</th><th class="n">Valor</th></tr>
     ${o.itens.map(i => `<tr><td>${esc(i.nome)}</td><td class="n">${i.entregue || 0} de ${i.qtd}</td><td class="n">${brl(i.preco * i.qtd)}</td></tr>`).join('')}</table>
-    <div class="total"><span>Total</span><span>${brl(o.total)}</span></div>
+    ${ehAss(o) ? `<p class="hist">Os produtos valem ${brl(o.valor_produtos)}. O cliente paga o plano ${esc(planoDe(o)?.nome || '')}.</p>` : ''}
+    <div class="total"><span>${ehAss(o) ? 'Plano ' + esc(planoDe(o)?.nome || '') : 'Total'}</span><span>${brl(o.total)}</span></div>
+    ${o.endereco || o.bairro ? `<div class="card end"><b>Entrega</b><br>${esc(o.endereco)}${o.bairro ? '<br>' + esc(o.bairro) : ''}${o.cidade ? ', ' + esc(o.cidade) : ''}${o.regiao ? `<br><span class="pill">${esc(o.regiao)}</span>` : ''}
+      <a class="btn s" href="${mapaUrl(o)}" target="_blank" rel="noopener">Abrir no mapa</a></div>` : `<p class="hist">Sem endereço de entrega. Use "Editar pedido" para colocar.</p>`}
     ${botaoPasso(o)}
     ${o.status === 'novo' ? `<button class="btn s" data-act="pagou" data-id="${o.id}">Já pagou</button>` : ''}
     ${podeEntregar ? `<button class="btn s" data-act="entrega" data-id="${o.id}">Registrar entrega (antes de pagar)</button>` : ''}
@@ -341,32 +369,84 @@ function passo(chave, valor, max) {
     <button type="button" data-act="menos" aria-label="Diminuir">−</button><output>${valor}</output>
     <button type="button" data-act="mais" aria-label="Aumentar">+</button></div>`;
 }
+function regiaoAuto(bairro, cidade) {
+  const c = semAcento(cidade), b = semAcento(bairro);
+  if (c.includes('guarulhos')) return 'Guarulhos';
+  if (!b) return '';
+  const ant = S.pedidos.find(o => o.regiao && semAcento(o.bairro) === b && semAcento(o.cidade) === c); // aprende com os pedidos anteriores
+  if (ant) return ant.regiao;
+  if (!c || c === 'sao paulo' || c === 'sp') { for (const [r, l] of Object.entries(BAIRROS_SP)) if (l.includes(b)) return r; return ''; }
+  return 'Outra cidade';
+}
+const CAMPOS_FORM = ['cliente', 'telefone', 'obs', 'endereco', 'bairro', 'cidade', 'regiao'];
+function lerForm() { CAMPOS_FORM.forEach(k => { const el = document.querySelector('#' + k); if (el) S.form[k] = el.value; }); }
+const prodCat = c => S.produtos.find(x => x.codigo === c)?.categoria || null;
+function contaCat() {
+  const n = { A: 0, B: 0, C: 0, D: 0 };
+  Object.entries(S.carrinho).forEach(([c, q]) => { const k = prodCat(c); if (k && q) n[k] += q; });
+  return n;
+}
+function pintarPlano() {
+  const box = document.querySelector('#statusPlano'); if (!box) return;
+  const pl = PLANOS[S.planoNovo], n = contaCat(), v = totalCarrinho();
+  box.innerHTML = CATS.filter(c => pl.regra[c]).map(c => `<span class="pill ${n[c] === pl.regra[c] ? 'ok' : 'al'}">${c}: ${n[c]} de ${pl.regra[c]}</span>`).join('') +
+    `<p class="hist">Valor dos produtos: <b>${brl(v)}</b> de no máximo ${brl(pl.teto)}. O cliente paga ${brl(pl.preco)}.</p>`;
+}
 function telaNovo(o) {
   const chave = o ? 'ed' + o.id : 'novo';
   if (S.carrinhoDe !== chave) {
     S.carrinhoDe = chave; S.carrinho = {}; S.precoFix = {};
+    S.tipoNovo = o ? (o.tipo || 'avulso') : 'avulso'; S.planoNovo = o?.plano || 'mesa';
+    S.form = o ? { cliente: o.cliente, telefone: o.telefone || '', obs: o.obs || '', endereco: o.endereco || '', bairro: o.bairro || '', cidade: o.cidade || '', regiao: o.regiao || '' } : { cidade: 'São Paulo' };
     if (o) o.itens.forEach(i => { S.carrinho[i.codigo] = i.qtd; S.precoFix[i.codigo] = i.preco; });
   }
-  const lista = S.produtos.filter(p => p.ativo !== false || S.carrinho[p.codigo] > 0);
+  const ass = S.tipoNovo === 'assinatura', pl = PLANOS[S.planoNovo], F = S.form;
+  let lista = S.produtos.filter(p => p.ativo !== false || S.carrinho[p.codigo] > 0);
   if (o) o.itens.forEach(i => { if (!lista.some(p => p.codigo === i.codigo)) lista.push({ codigo: i.codigo, nome: i.nome, preco: i.preco }); });
+  if (ass) lista = lista.filter(p => p.categoria || S.carrinho[p.codigo] > 0);
   const minimo = c => o ? (o.itens.find(i => i.codigo === c)?.entregue || 0) : 0;
+  const linhaProd = p => `<div class="prod" data-busca="${esc(semAcento(p.codigo + ' ' + p.nome))}"><div class="nome">${p.categoria && ass ? `<span class="cat cat${p.categoria}">${p.categoria}</span>` : ''}${esc(p.nome)}<small>${esc(p.codigo)} · ${ass ? 'vale ' : ''}${brl(precoDe(p))}${minimo(p.codigo) ? ` · ${minimo(p.codigo)} já entregue` : ''}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`;
+  const produtos = ass
+    ? CATS.filter(c => pl.regra[c] || lista.some(p => p.categoria === c && S.carrinho[p.codigo] > 0)).map(c => `<h2 class="grupo cat-h"><span class="cat cat${c}">${c}</span>Categoria ${c} · escolha ${pl.regra[c] || 0}</h2>` + lista.filter(p => p.categoria === c).map(linhaProd).join('')).join('')
+    : lista.map(linhaProd).join('');
+  const opReg = REGIOES.map(r => `<option ${F.regiao === r ? 'selected' : ''}>${r}</option>`).join('');
   tela(o ? `Editar pedido #${o.numero}` : 'Novo pedido', `
     ${o && pago(o) ? '<p class="hist">Este pedido já foi pago. Se mudar os itens, combine a diferença com o cliente.</p>' : ''}
-    <label class="campo">Nome do cliente<input type="text" id="cliente" autocomplete="off" enterkeyhint="done" value="${o ? esc(o.cliente) : ''}"></label>
-    <label class="campo">Telefone (se quiser)<input type="tel" id="telefone" autocomplete="off" value="${o ? esc(o.telefone || '') : ''}"></label>
-    <h2 class="grupo">Toque no + para escolher os produtos</h2>
+    <h2 class="grupo" style="margin-top:4px">Tipo de venda</h2>
+    <div class="abas"><button type="button" class="${ass ? '' : 'on'}" data-act="tipoVenda" data-t="avulso">Avulsa</button><button type="button" class="${ass ? 'on' : ''}" data-act="tipoVenda" data-t="assinatura">Assinatura</button></div>
+    ${ass ? `<div class="planos">${Object.entries(PLANOS).map(([k, p]) => `<button type="button" class="plano ${k === S.planoNovo ? 'on' : ''}" data-act="escolherPlano" data-p="${k}"><b>${p.nome}</b><span>${brl(p.preco)}/mês</span><small>${regraTxt(p)} · até ${brl(p.teto)}</small></button>`).join('')}</div>
+      ${pl.extra ? `<p class="hist">Bônus do plano ${pl.nome}: ${esc(pl.extra)}.</p>` : ''}` : ''}
+    <label class="campo">Nome do cliente<input type="text" id="cliente" autocomplete="off" enterkeyhint="done" value="${esc(F.cliente || '')}"></label>
+    <label class="campo">Telefone${ass ? '' : ' (se quiser)'}<input type="tel" id="telefone" autocomplete="off" value="${esc(F.telefone || '')}"></label>
+    <h2 class="grupo">Endereço de entrega${ass ? '' : ' (se quiser)'}</h2>
+    <label class="campo">Rua, número e complemento<input type="text" id="endereco" autocomplete="off" value="${esc(F.endereco || '')}" placeholder="Ex.: Rua das Araucárias, 120, apto 31"></label>
+    <label class="campo">Bairro<input type="text" id="bairro" autocomplete="off" value="${esc(F.bairro || '')}" placeholder="Ex.: Vila Galvão"></label>
+    <label class="campo">Cidade<input type="text" id="cidade" autocomplete="off" value="${esc(F.cidade || '')}" placeholder="Ex.: Guarulhos"></label>
+    <label class="campo">Região da rota (o app escolhe sozinho pelo bairro e cidade)<select id="regiao"><option value="">Escolha a região</option>${opReg}</select></label>
+    <h2 class="grupo">${ass ? 'Escolha os produtos do plano' : 'Toque no + para escolher os produtos'}</h2>
+    ${ass ? '<div id="statusPlano"></div>' : ''}
     <label class="campo">Buscar produto<input type="search" id="buscaProd" placeholder="Nome ou código (ex.: doce, RS05)" autocomplete="off" enterkeyhint="search"></label>
     <p class="vazio" id="semProd" hidden>Nenhum produto com esse nome ou código.</p>
-    ${lista.map(p => `<div class="prod" data-busca="${esc(semAcento(p.codigo + ' ' + p.nome))}"><div class="nome">${esc(p.nome)}<small>${esc(p.codigo)} · ${brl(precoDe(p))}${minimo(p.codigo) ? ` · ${minimo(p.codigo)} já entregue` : ''}</small></div>${passo(p.codigo, S.carrinho[p.codigo] || 0)}</div>`).join('')}
-    <label class="campo">Observações (se quiser)<textarea id="obs">${o ? esc(o.obs || '') : ''}</textarea></label>
-    <div class="total"><span>Total</span><span id="totalNovo">${brl(totalCarrinho())}</span></div>
+    ${produtos}
+    <label class="campo">Observações (se quiser)<textarea id="obs">${esc(F.obs || '')}</textarea></label>
+    <div class="total"><span>${ass ? 'Plano ' + esc(pl.nome) : 'Total'}</span><span id="totalNovo">${ass ? brl(pl.preco) : brl(totalCarrinho())}</span></div>
     ${o ? `<button class="btn p" data-act="salvarEdicao" data-id="${o.id}">Salvar alterações</button><button class="btn s" data-ir="#/pedido/${o.id}">Voltar sem salvar</button>`
         : '<button class="btn p" data-act="salvarNovo">Salvar pedido</button>'}`, o ? '#/pedido/' + o.id : '#/pedidos');
+  if (ass) pintarPlano();
   const b = document.querySelector('#buscaProd');
   b.oninput = () => {
     const q = semAcento(b.value); let vistos = 0;
     document.querySelectorAll('.prod[data-busca]').forEach(r => { const ok = !q || r.dataset.busca.includes(q); r.style.display = ok ? '' : 'none'; if (ok) vistos++; });
     document.querySelector('#semProd').hidden = vistos > 0;
+  };
+  const reg = () => { const r = regiaoAuto(document.querySelector('#bairro').value, document.querySelector('#cidade').value); if (r) document.querySelector('#regiao').value = r; };
+  document.querySelector('#bairro').onchange = reg; document.querySelector('#cidade').onchange = reg;
+  document.querySelector('#cliente').onchange = e => { // cliente que já pediu antes: traz o endereço
+    const q = semAcento(e.target.value), ant = S.pedidos.find(x => x.endereco && semAcento(x.cliente) === q);
+    if (!ant) return;
+    [['telefone', ant.telefone], ['endereco', ant.endereco], ['bairro', ant.bairro], ['cidade', ant.cidade], ['regiao', ant.regiao]].forEach(([k, v]) => { const el = document.querySelector('#' + k); if (el && !el.value.trim() && v) el.value = v; });
+    if (ant.cidade) document.querySelector('#cidade').value = ant.cidade;
+    toast('Endereço do último pedido preenchido');
   };
 }
 const precoDe = p => Number(S.precoFix?.[p.codigo] ?? p.preco);
@@ -374,6 +454,37 @@ const totalCarrinho = () => Object.entries(S.carrinho).reduce((s, [c, q]) => {
   if (!q) return s; const p = S.produtos.find(x => x.codigo === c) || { codigo: c, preco: S.precoFix?.[c] || 0 };
   return s + precoDe(p) * q;
 }, 0);
+
+/* ---------- rotas de entrega por região ---------- */
+const mapaUrl = o => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([o.endereco, o.bairro, o.cidade].filter(Boolean).join(', '));
+const paraRota = () => S.pedidos.filter(o => !['cancelado', 'finalizado'].includes(o.status) && falta(o) > 0);
+function textoRota(r) {
+  const l = paraRota().filter(o => (o.regiao || 'Sem região') === r).sort((a, b) => semAcento(a.bairro).localeCompare(semAcento(b.bairro)));
+  return `*ROTA ${r.toUpperCase()}* (${l.length} ${l.length === 1 ? 'entrega' : 'entregas'})\n\n` + l.map((o, n) =>
+    `${n + 1}. ${o.cliente}${o.telefone ? ' · ' + o.telefone : ''}\n${o.endereco || 'sem endereço'}${o.bairro ? ', ' + o.bairro : ''}${o.cidade ? ', ' + o.cidade : ''}\n` +
+    o.itens.filter(i => i.qtd > (i.entregue || 0)).map(i => `  ${i.qtd - (i.entregue || 0)}x ${i.nome}`).join('\n') + (pago(o) ? '' : '\n  ⚠️ falta pagamento')).join('\n\n');
+}
+function telaRotas() {
+  const l = paraRota(), grupos = {};
+  l.forEach(o => { const r = o.regiao || 'Sem região'; (grupos[r] = grupos[r] || []).push(o); });
+  const ordem = [...REGIOES, 'Sem região'].filter(r => grupos[r]);
+  if (!S.rotaReg || !grupos[S.rotaReg]) S.rotaReg = ordem[0];
+  const sel = (grupos[S.rotaReg] || []).sort((a, b) => semAcento(a.bairro).localeCompare(semAcento(b.bairro)));
+  const comEnd = sel.filter(o => o.endereco);
+  const dir = comEnd.length ? 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent([comEnd.at(-1).endereco, comEnd.at(-1).bairro, comEnd.at(-1).cidade].filter(Boolean).join(', ')) +
+    (comEnd.length > 1 ? '&waypoints=' + comEnd.slice(0, -1).slice(0, 9).map(o => encodeURIComponent([o.endereco, o.bairro, o.cidade].filter(Boolean).join(', '))).join('%7C') : '') : '';
+  tela('Rotas de entrega', ordem.length ? `
+    <p class="hist">Pedidos que ainda têm algo para entregar, separados pela região. Escolha a região do dia.</p>
+    <div class="regs">${ordem.map(r => `<button class="${r === S.rotaReg ? 'on' : ''}" data-act="rotaReg" data-r="${esc(r)}">${esc(r)} <small>${grupos[r].length}</small></button>`).join('')}</div>
+    <div class="kpis"><div class="kpi"><b>${sel.length}</b><small>${sel.length === 1 ? 'entrega' : 'entregas'} em ${esc(S.rotaReg)}</small></div><div class="kpi"><b>${sel.filter(ehAss).length}</b><small>de assinatura</small></div></div>
+    <button class="btn p" data-act="copRota" data-r="${esc(S.rotaReg)}">Copiar a rota para o WhatsApp</button>
+    ${dir ? `<a class="btn s" href="${dir}" target="_blank" rel="noopener">Abrir a rota no Google Maps${comEnd.length > 10 ? ' (10 primeiras paradas)' : ''}</a>` : ''}
+    ${sel.map(o => `<div class="card"><div role="link" tabindex="0" data-ir="#/pedido/${o.id}">
+      <div class="linha1"><span>#${o.numero} ${esc(o.cliente)}</span><span>${esc(o.bairro || '')}</span></div>
+      <div class="itens">${o.endereco ? esc(o.endereco) + (o.cidade ? ', ' + esc(o.cidade) : '') : '<b>Sem endereço</b>'}<br>${o.itens.filter(i => i.qtd > (i.entregue || 0)).map(i => `${i.qtd - (i.entregue || 0)}x ${esc(i.nome)}`).join('<br>')}</div>${pills(o)}</div>
+      ${o.endereco ? `<a class="btn s" href="${mapaUrl(o)}" target="_blank" rel="noopener">Abrir no mapa</a>` : `<button class="btn s" data-ir="#/editar/${o.id}">Colocar endereço</button>`}${botaoPasso(o)}</div>`).join('')}`
+    : '<p class="vazio">Nenhuma entrega pendente agora.</p>', '#/pedidos');
+}
 
 function telaSeparar() {
   const l = separar();
@@ -489,7 +600,7 @@ function telaAjustes() {
     <button class="btn p" data-act="salvarCfg">Salvar regras</button>
     <button class="btn s" data-act="atualizar">Atualizar os dados agora</button>
     <button class="btn s" data-act="sair">${DEMO ? 'Apagar os dados de demonstração' : 'Sair da conta'}</button>
-    <p class="hist" style="margin-top:20px">Raiz da Serra, versão 1.0${DEMO ? ' (demonstração)' : ''}</p>`, '#/');
+    <p class="hist" style="margin-top:20px">Raiz da Serra, versão 1.1${DEMO ? ' (demonstração)' : ''}</p>`, '#/');
 }
 function telaLogin(msg) {
   tela('Raiz da Serra', `<img class="logo" src="icons/logo.png" alt="Raiz da Serra">
@@ -547,16 +658,20 @@ function ultimaVenda(codigo) {
 }
 function resumoVendas(dias) {
   const desde = Date.now() - dias * DIA, por = {}; let fat = 0, n = 0, lucro = 0, lucroCompleto = true;
+  let fatAss = 0, nAss = 0;
   vendidos().forEach(o => {
     if (Date.parse(dataVenda(o)) < desde) return; n++;
+    // na assinatura o cliente paga o plano: cada item entra pela parte dele no valor do plano
+    const f = ehAss(o) && o.valor_produtos > 0 ? o.total / o.valor_produtos : 1;
+    if (ehAss(o)) { fatAss += o.total; nAss++; }
     o.itens.forEach(i => {
-      const sub = i.qtd * i.preco; fat += sub;
+      const pr = i.preco * f, sub = i.qtd * pr; fat += sub;
       const p = S.produtos.find(x => x.codigo === i.codigo);
-      if (p && p.custo != null) lucro += (i.preco - p.custo) * i.qtd; else lucroCompleto = false;
+      if (p && p.custo != null) lucro += (pr - p.custo) * i.qtd; else lucroCompleto = false;
       const r = por[i.codigo] || (por[i.codigo] = { codigo: i.codigo, nome: i.nome, qtd: 0, fat: 0 }); r.qtd += i.qtd; r.fat += sub;
     });
   });
-  return { fat, n, ticket: n ? fat / n : 0, lucro, lucroCompleto, por };
+  return { fat, n, ticket: n ? fat / n : 0, lucro, lucroCompleto, por, fatAss, nAss };
 }
 function oferta(p) {
   if (!(p.preco > 0)) return null;
@@ -601,7 +716,7 @@ function vistaProdutos() {
   return `<button class="btn v" data-act="novoProd">+ Novo produto</button>
     <p class="hist">Toque em um produto para mudar preço, custo e estoque. O estoque baixa sozinho quando você marca "Já pagou" e volta se o pedido for cancelado.</p>
     ${lista.map(p => `<div class="card ${p.ativo === false ? 'apagado' : ''}" role="link" tabindex="0" data-act="editarProd" data-c="${esc(p.codigo)}">
-      <div class="linha1"><span>${esc(p.nome)}</span><span>${brl(p.preco)}</span></div>
+      <div class="linha1"><span>${p.categoria ? `<span class="cat cat${p.categoria}">${p.categoria}</span>` : ''}${esc(p.nome)}</span><span>${brl(p.preco)}</span></div>
       <div class="itens">${p.custo != null ? `Custo ${brl(p.custo)} · Margem ${pct(margemDe(p))}` : 'Custo e margem não informados'}<br>Estoque ${p.estoque != null ? p.estoque : 'não contado'}${p.minimo ? ` (mínimo ${p.minimo})` : ''}</div>${situacao(p)}</div>`).join('')}`;
 }
 
@@ -660,7 +775,9 @@ function vistaVendas() {
       <div class="kpi"><b>${brl(r.fat)}</b><small>faturamento</small></div>
       <div class="kpi"><b>${r.n}</b><small>${r.n === 1 ? 'pedido pago' : 'pedidos pagos'}</small></div>
       <div class="kpi"><b>${r.n ? brl(r.ticket) : '-'}</b><small>ticket médio</small></div>
-      <div class="kpi"><b>${r.n && (r.lucroCompleto || r.lucro) ? brl(r.lucro) : '-'}</b><small>${r.lucroCompleto ? 'lucro estimado' : 'lucro (falta custo de alguns)'}</small></div></div>
+      <div class="kpi"><b>${r.n && (r.lucroCompleto || r.lucro) ? brl(r.lucro) : '-'}</b><small>${r.lucroCompleto ? 'lucro estimado' : 'lucro (falta custo de alguns)'}</small></div>
+      <div class="kpi"><b>${brl(r.fat - r.fatAss)}</b><small>venda avulsa (${r.n - r.nAss})</small></div>
+      <div class="kpi"><b>${brl(r.fatAss)}</b><small>assinaturas (${r.nAss})</small></div></div>
     <h2 class="grupo">O que mais sai</h2>
     ${rank.length ? rank.map(x => `<div class="rank"><div class="linha1"><span>${esc(x.nome)}</span><span>${x.qtd}</span></div>
       <div class="barra"><i style="width:${Math.max(4, x.qtd / max * 100)}%"></i></div><div class="hist">${brl(x.fat)} em vendas</div></div>`).join('') : '<p class="vazio">Ainda não há pedidos pagos nesse período.</p>'}
@@ -690,6 +807,8 @@ function formProduto(p) {
     <label class="campo">Preço de venda (R$)<input type="text" inputmode="decimal" id="fPreco" value="${dec(p?.preco)}"></label>
     <label class="campo">Custo, quanto você paga (R$)<input type="text" inputmode="decimal" id="fCusto" value="${dec(p?.custo)}"></label>
     <p class="hist" id="fMargem"></p>
+    <label class="campo">Categoria na assinatura<select id="fCat"><option value="">Fora da assinatura</option>${CATS.map(c => `<option ${p?.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <p class="hist">A ≈ R$ 40 (35 a 45) · B ≈ R$ 30 (25 a 35) · C ≈ R$ 20 (15 a 25) · D ≈ R$ 10 (até 15)</p>
     <label class="campo">Estoque atual (deixe vazio se não controla)<input type="text" inputmode="numeric" id="fEst" value="${p?.estoque ?? ''}"></label>
     <label class="campo">Estoque mínimo, para avisar que precisa repor<input type="text" inputmode="numeric" id="fMin" value="${p?.minimo ?? 2}"></label>
     ${novo ? '' : '<p class="hist">Pedidos já feitos mantêm o preço da época. O catálogo do WhatsApp não muda sozinho: ajuste o preço lá também.</p>'}
@@ -706,7 +825,7 @@ function formProduto(p) {
     try {
       if (b.dataset.f === 'ativo') { const salvo = await api.salvarProduto(p.codigo, { ativo: p.ativo === false }); Object.assign(p, salvo); dlg.close(); toast(p.ativo === false ? 'Tirado do catálogo' : 'De volta ao catálogo'); return rota(); }
       const preco = num(q('#fPreco')); if (!(preco > 0)) return toast('Escreva o preço de venda');
-      const dados = { preco, custo: num(q('#fCusto')), estoque: q('#fEst').trim() === '' ? null : Math.max(0, Math.round(num(q('#fEst')) ?? 0)), minimo: Math.max(0, Math.round(num(q('#fMin')) ?? 0)) };
+      const dados = { preco, categoria: q('#fCat') || null, custo: num(q('#fCusto')), estoque: q('#fEst').trim() === '' ? null : Math.max(0, Math.round(num(q('#fEst')) ?? 0)), minimo: Math.max(0, Math.round(num(q('#fMin')) ?? 0)) };
       if (novo) {
         const codigo = q('#fCod').trim().toUpperCase(), nome = q('#fNome').trim();
         if (!codigo || !nome) return toast('Escreva o código e o nome');
@@ -722,6 +841,22 @@ function formProduto(p) {
 }
 
 /* ---------- ações ---------- */
+function dadosForm() { // lê a tela de novo pedido / edição e confere as regras da assinatura
+  lerForm(); const F = S.form, ass = S.tipoNovo === 'assinatura', pl = PLANOS[S.planoNovo];
+  const cliente = (F.cliente || '').trim();
+  if (!cliente) { toast('Escreva o nome do cliente'); document.querySelector('#cliente').focus(); return null; }
+  const d = { cliente, telefone: (F.telefone || '').trim(), obs: (F.obs || '').trim(), endereco: (F.endereco || '').trim(), bairro: (F.bairro || '').trim(), cidade: (F.cidade || '').trim(), regiao: F.regiao || '' };
+  if (!d.regiao && d.bairro) d.regiao = regiaoAuto(d.bairro, d.cidade);
+  d.tipo = ass ? 'assinatura' : 'avulso'; d.plano = ass ? S.planoNovo : null;
+  if (ass) {
+    if (!d.endereco || !d.bairro || !d.regiao) { toast('Na assinatura, preencha endereço, bairro e região'); return null; }
+    const n = contaCat(), faltam = CATS.filter(c => (pl.regra[c] || 0) !== n[c]);
+    if (faltam.length) { toast(`Falta acertar a categoria ${faltam.join(', ')} do plano ${pl.nome} (${regraTxt(pl)})`); return null; }
+    if (totalCarrinho() > pl.teto + 0.001) { toast(`Os produtos passam de ${brl(pl.teto)}`); return null; }
+  }
+  return d;
+}
+const fecharTotal = (o, itens) => { const v = itens.reduce((s, i) => s + i.preco * i.qtd, 0); o.valor_produtos = ehAss(o) ? v : null; o.total = ehAss(o) ? PLANOS[o.plano].preco : v; };
 function mudar(o, status) {
   o.status = status; o.historico = [...(o.historico || []), { em: agora(), status, por: S.eu }];
   if (VENDIDO.includes(status) && !o.vendido_em) o.vendido_em = agora();
@@ -801,21 +936,19 @@ const ACOES = {
   },
   mais(d, el) { passoMudar(el, 1); }, menos(d, el) { passoMudar(el, -1); },
   async salvarNovo(d, el) {
-    const cliente = document.querySelector('#cliente').value.trim();
+    const f = dadosForm(); if (!f) return;
     const itens = S.produtos.filter(p => S.carrinho[p.codigo] > 0).map(p => ({ codigo: p.codigo, nome: p.nome, preco: precoDe(p), qtd: S.carrinho[p.codigo], entregue: 0 }));
-    if (!cliente) { toast('Escreva o nome do cliente'); return document.querySelector('#cliente').focus(); }
     if (!itens.length) return toast('Escolha pelo menos 1 produto');
     el.disabled = true;
-    const o = await gravar({
-      cliente, telefone: document.querySelector('#telefone').value.trim(), status: 'novo', itens, entregas: [], obs: document.querySelector('#obs').value.trim(),
-      total: itens.reduce((s, i) => s + i.preco * i.qtd, 0), historico: [{ em: agora(), status: 'novo', por: S.eu }], baixado: false, vendido_em: null, criado_em: agora()
-    });
+    const n = { ...f, status: 'novo', itens, entregas: [], historico: [{ em: agora(), status: 'novo', por: S.eu }], baixado: false, vendido_em: null, criado_em: agora() };
+    fecharTotal(n, itens);
+    const o = await gravar(n);
+    if (!o) el.disabled = false;
     if (o) { S.carrinho = {}; S.carrinhoDe = null; toast(`Pedido #${o.numero} salvo`); location.hash = '#/pedido/' + o.id; }
   },
   async salvarEdicao(d, el) {
     const a = achar(d.id); if (!a) return;
-    const cliente = document.querySelector('#cliente').value.trim();
-    if (!cliente) { toast('Escreva o nome do cliente'); return document.querySelector('#cliente').focus(); }
+    const f = dadosForm(); if (!f) return;
     const itens = [];
     for (const i of a.itens) {
       const q = S.carrinho[i.codigo] || 0;
@@ -829,8 +962,7 @@ const ACOES = {
     }
     if (!itens.length) return toast('O pedido precisa ter pelo menos 1 produto. Para desistir, use Cancelar pedido.');
     const o = clone(a);
-    o.cliente = cliente; o.telefone = document.querySelector('#telefone').value.trim(); o.obs = document.querySelector('#obs').value.trim();
-    o.itens = itens; o.total = itens.reduce((s, i) => s + i.preco * i.qtd, 0);
+    Object.assign(o, f); o.itens = itens; fecharTotal(o, itens);
     o.historico = [...(o.historico || []), { em: agora(), status: 'Pedido editado', por: S.eu }];
     if (pago(o)) { const novo = falta(o) === 0 ? 'finalizado' : entregue(o) ? 'entrega' : 'pago'; if (novo !== o.status) mudar(o, novo); }
     const dif = [];
@@ -845,15 +977,36 @@ const ACOES = {
     } else el.disabled = false;
   },
   soFav() { S.soFav = !S.soFav; rota(); },
+  tipoVenda(d) { lerForm(); S.tipoNovo = d.t; if (d.t === 'assinatura') return ACOES.escolherPlano({ p: S.planoNovo }); rota(); },
+  escolherPlano(d) {
+    lerForm(); const pl = PLANOS[d.p];
+    // ao trocar de plano, tira o que não cabe nas regras do novo plano
+    const n = { A: 0, B: 0, C: 0, D: 0 }; let v = 0;
+    Object.entries(S.carrinho).forEach(([c, q]) => {
+      const k = prodCat(c), p = S.produtos.find(x => x.codigo === c); if (!q || !k || !p) { if (!k) delete S.carrinho[c]; return; }
+      let fica = 0; for (let i = 0; i < q; i++) if (n[k] < (pl.regra[k] || 0) && v + precoDe(p) <= pl.teto + 0.001) { n[k]++; v += precoDe(p); fica++; }
+      S.carrinho[c] = fica;
+    });
+    S.planoNovo = d.p; rota();
+  },
+  rotaReg(d) { S.rotaReg = d.r; rota(); },
+  copRota(d) { copiar(textoRota(d.r), 'Rota copiada. Cole no WhatsApp do entregador.'); },
   abrirMidia(d) { const m = S.midias.find(x => String(x.id) === d.id); if (m) abrirMidia(m); },
   async salvarPix() { try { const v = document.querySelector('#pix').value.trim(); await api.salvarPix(v); S.pix = v; toast('Chave Pix salva'); } catch (e) { toast('Não consegui salvar: ' + e.message); } },
   async atualizar() { try { await recarregar(); toast('Dados atualizados'); rota(); } catch (e) { toast('Sem conexão. Tente de novo.'); } },
   async sair() { if (await confirmar(DEMO ? 'Apagar os dados de demonstração?' : 'Sair da conta?', DEMO ? 'Os pedidos de exemplo voltam ao começo.' : 'Para voltar, será preciso digitar e-mail e senha.', DEMO ? 'Sim, apagar' : 'Sim, sair')) api.sair(); }
 };
 function passoMudar(el, delta) {
-  const p = el.closest('.passo'), out = p.querySelector('output');
+  const p = el.closest('.passo'), out = p.querySelector('output'), c = p.dataset.chave;
+  const ass = !c.startsWith('e') && S.tipoNovo === 'assinatura' && /^#\/(novo|editar)/.test(location.hash);
+  if (ass && delta > 0) {
+    const pl = PLANOS[S.planoNovo], k = prodCat(c), prod = S.produtos.find(x => x.codigo === c);
+    if (!k) return toast('Esse produto não faz parte da assinatura');
+    if (contaCat()[k] >= (pl.regra[k] || 0)) return toast(`O plano ${pl.nome} leva ${pl.regra[k] || 0} da categoria ${k}`);
+    if (prod && totalCarrinho() + precoDe(prod) > pl.teto + 0.001) return toast(`Passa do limite de ${brl(pl.teto)} do plano ${pl.nome}. Escolha outro produto.`);
+  }
   const v = Math.min(+p.dataset.max, Math.max(0, +out.textContent + delta)); out.textContent = v;
-  if (!p.dataset.chave.startsWith('e')) { S.carrinho[p.dataset.chave] = v; const t = document.querySelector('#totalNovo'); if (t) t.textContent = brl(totalCarrinho()); }
+  if (!c.startsWith('e')) { S.carrinho[c] = v; if (ass) pintarPlano(); else { const t = document.querySelector('#totalNovo'); if (t) t.textContent = brl(totalCarrinho()); } }
 }
 
 document.addEventListener('click', e => {
@@ -872,6 +1025,7 @@ function rota() {
   if (h === '#/novo') return telaNovo();
   if (h.startsWith('#/editar/')) { const o = achar(h.split('/')[2]); return o && o.status !== 'cancelado' ? telaNovo(o) : telaPedido(h.split('/')[2]); }
   if (h === '#/separar') return telaSeparar();
+  if (h === '#/rotas') return telaRotas();
   if ((m = h.match(/^#\/fotos\/(.+)/))) return telaFotos(decodeURIComponent(m[1]));
   if (h === '#/fotos') return telaFotos(null);
   if (h === '#/controle' || h.startsWith('#/controle/')) return telaControle(h.split('/')[2] || 'produtos');
